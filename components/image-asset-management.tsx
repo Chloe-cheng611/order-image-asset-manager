@@ -1,11 +1,11 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useTransition } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { Search, ChevronRight, Home, Package } from "lucide-react"
+import { Search, ChevronRight, Home, Package, Loader2 } from "lucide-react"
 import { LinkColumn } from "@/components/link-column"
 import { CandidatesPanel } from "@/components/candidates-panel"
 import { ImageAssetsPanel } from "@/components/image-assets-panel"
@@ -13,27 +13,45 @@ import { RemoveLinkDialog } from "@/components/remove-link-dialog"
 import { AuditLogPanel } from "@/components/audit-log-panel"
 import { KeyboardShortcutsHint } from "@/components/keyboard-shortcuts-hint"
 import { ExportDropdown } from "@/components/export-dropdown"
-import { mockData } from "@/lib/mock-data"
-import { generateId } from "@/lib/utils"
+import { addLink, removeLink, acceptCandidate, addAuditLogEntry } from "@/lib/actions"
 import { useToast } from "@/hooks/use-toast"
-import type { Link, Candidate, AuditLogEntry } from "@/lib/types"
+import type { Link, Candidate, AuditLogEntry, Order, ImageAsset } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-export function ImageAssetManagement() {
+interface InitialData {
+  currentOrder: Order
+  sameLinks: Link[]
+  relationLinks: Link[]
+  referenceLinks: Link[]
+  candidates: Candidate[]
+  imageAssets: ImageAsset[]
+  auditLog: AuditLogEntry[]
+  allOrders: { id: string; orderNo: string; title: string }[]
+}
+
+interface ImageAssetManagementProps {
+  initialData: InitialData
+}
+
+export function ImageAssetManagement({ initialData }: ImageAssetManagementProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
   const [displayAsImage, setDisplayAsImage] = useState(false)
   const { toast } = useToast()
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [isMobile, setIsMobile] = useState(false)
+  const [isPending, startTransition] = useTransition()
 
-  const [sameLinks, setSameLinks] = useState<Link[]>(mockData.sameLinks)
-  const [relationLinks, setRelationLinks] = useState<Link[]>(mockData.relationLinks)
-  const [referenceLinks, setReferenceLinks] = useState<Link[]>(mockData.referenceLinks)
-  const [candidates, setCandidates] = useState<Candidate[]>(mockData.candidates)
-  const [auditLog, setAuditLog] = useState<AuditLogEntry[]>(mockData.auditLog)
+  const [sameLinks, setSameLinks] = useState<Link[]>(initialData.sameLinks)
+  const [relationLinks, setRelationLinks] = useState<Link[]>(initialData.relationLinks)
+  const [referenceLinks, setReferenceLinks] = useState<Link[]>(initialData.referenceLinks)
+  const [candidates, setCandidates] = useState<Candidate[]>(initialData.candidates)
+  const [auditLog, setAuditLog] = useState<AuditLogEntry[]>(initialData.auditLog)
+  const [imageAssets] = useState<ImageAsset[]>(initialData.imageAssets)
 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(["main", "variants", "accessories"]))
+
+  const currentOrder = initialData.currentOrder
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 1024)
@@ -77,22 +95,16 @@ export function ImageAssetManagement() {
     setExpandedGroups(newExpanded)
   }
 
-  const addAuditLogEntry = (entry: Omit<AuditLogEntry, "id" | "timestamp">) => {
+  const addLocalAuditLogEntry = (entry: Omit<AuditLogEntry, "id" | "timestamp">) => {
     const newEntry: AuditLogEntry = {
       ...entry,
-      id: generateId("audit"),
+      id: `temp-${Date.now()}`,
       timestamp: "Just now",
     }
-    setAuditLog([newEntry, ...auditLog])
+    setAuditLog((prev) => [newEntry, ...prev])
   }
 
-  const handleAddLink = (orderNo: string, title: string, type: "same" | "relations" | "references") => {
-    const newLink: Link = {
-      id: generateId(type),
-      orderNo,
-      title,
-    }
-
+  const handleAddLink = async (orderNo: string, title: string, type: "same" | "relations" | "references") => {
     const existingLinks = type === "same" ? sameLinks : type === "relations" ? relationLinks : referenceLinks
     const isDuplicate = existingLinks.some((link) => link.orderNo === orderNo)
 
@@ -105,25 +117,50 @@ export function ImageAssetManagement() {
       return
     }
 
-    if (type === "same") {
-      setSameLinks([...sameLinks, newLink])
-    } else if (type === "relations") {
-      setRelationLinks([...relationLinks, newLink])
-    } else {
-      setReferenceLinks([...referenceLinks, newLink])
-    }
+    startTransition(async () => {
+      const result = await addLink(currentOrder.id, orderNo, type)
+      
+      if (!result.success || !result.link) {
+        toast({
+          title: "Error",
+          description: result.error || "Failed to add link",
+          variant: "destructive",
+        })
+        return
+      }
 
-    addAuditLogEntry({
-      action: "added",
-      type: "link",
-      targetOrderNo: orderNo,
-      column: type,
-      details: `Added to ${type.toUpperCase()} column`,
-    })
+      const newLink = result.link
 
-    toast({
-      title: "Link added",
-      description: `${orderNo} has been added to ${type.toUpperCase()}.`,
+      if (type === "same") {
+        setSameLinks((prev) => [...prev, newLink])
+      } else if (type === "relations") {
+        setRelationLinks((prev) => [...prev, newLink])
+      } else {
+        setReferenceLinks((prev) => [...prev, newLink])
+      }
+
+      // Add audit log entry
+      await addAuditLogEntry(
+        currentOrder.id,
+        "added",
+        "link",
+        orderNo,
+        type,
+        `Added to ${type.toUpperCase()} column`
+      )
+
+      addLocalAuditLogEntry({
+        action: "added",
+        type: "link",
+        targetOrderNo: orderNo,
+        column: type,
+        details: `Added to ${type.toUpperCase()} column`,
+      })
+
+      toast({
+        title: "Link added",
+        description: `${orderNo} has been added to ${type.toUpperCase()}.`,
+      })
     })
   }
 
@@ -141,44 +178,61 @@ export function ImageAssetManagement() {
     }
   }
 
-  const confirmRemoveLink = () => {
+  const confirmRemoveLink = async () => {
     const { linkId, linkType, linkInfo } = removeDialog
 
     if (!linkId || !linkType) return
 
-    if (linkType === "same") {
-      setSameLinks(sameLinks.filter((l) => l.id !== linkId))
-    } else if (linkType === "relations") {
-      setRelationLinks(relationLinks.filter((l) => l.id !== linkId))
-    } else {
-      setReferenceLinks(referenceLinks.filter((l) => l.id !== linkId))
-    }
+    startTransition(async () => {
+      const result = await removeLink(linkId)
 
-    if (linkInfo) {
-      addAuditLogEntry({
-        action: "removed",
-        type: "link",
-        targetOrderNo: linkInfo.orderNo,
-        column: linkType,
-        details: `Removed from ${linkType.toUpperCase()} column`,
+      if (!result.success) {
+        toast({
+          title: "Error",
+          description: result.error || "Failed to remove link",
+          variant: "destructive",
+        })
+        return
+      }
+
+      if (linkType === "same") {
+        setSameLinks((prev) => prev.filter((l) => l.id !== linkId))
+      } else if (linkType === "relations") {
+        setRelationLinks((prev) => prev.filter((l) => l.id !== linkId))
+      } else {
+        setReferenceLinks((prev) => prev.filter((l) => l.id !== linkId))
+      }
+
+      if (linkInfo) {
+        // Add audit log entry
+        await addAuditLogEntry(
+          currentOrder.id,
+          "removed",
+          "link",
+          linkInfo.orderNo,
+          linkType,
+          `Removed from ${linkType.toUpperCase()} column`
+        )
+
+        addLocalAuditLogEntry({
+          action: "removed",
+          type: "link",
+          targetOrderNo: linkInfo.orderNo,
+          column: linkType,
+          details: `Removed from ${linkType.toUpperCase()} column`,
+        })
+      }
+
+      toast({
+        title: "Link removed",
+        description: "The link has been successfully removed.",
       })
-    }
 
-    toast({
-      title: "Link removed",
-      description: "The link has been successfully removed.",
+      setRemoveDialog({ open: false, linkId: null, linkType: null, linkInfo: null })
     })
-
-    setRemoveDialog({ open: false, linkId: null, linkType: null, linkInfo: null })
   }
 
-  const handleAcceptCandidate = (candidate: Candidate) => {
-    const newLink: Link = {
-      id: generateId(candidate.suggestedColumn),
-      orderNo: candidate.orderNo,
-      title: candidate.title,
-    }
-
+  const handleAcceptCandidate = async (candidate: Candidate) => {
     const targetLinks =
       candidate.suggestedColumn === "same"
         ? sameLinks
@@ -197,27 +251,52 @@ export function ImageAssetManagement() {
       return
     }
 
-    if (candidate.suggestedColumn === "same") {
-      setSameLinks([...sameLinks, newLink])
-    } else if (candidate.suggestedColumn === "relations") {
-      setRelationLinks([...relationLinks, newLink])
-    } else {
-      setReferenceLinks([...referenceLinks, newLink])
-    }
+    startTransition(async () => {
+      const result = await acceptCandidate(candidate.id, currentOrder.id)
 
-    setCandidates(candidates.filter((c) => c.id !== candidate.id))
+      if (!result.success || !result.link) {
+        toast({
+          title: "Error",
+          description: result.error || "Failed to accept candidate",
+          variant: "destructive",
+        })
+        return
+      }
 
-    addAuditLogEntry({
-      action: "added",
-      type: "candidate",
-      targetOrderNo: candidate.orderNo,
-      column: candidate.suggestedColumn,
-      details: `Accepted candidate suggestion`,
-    })
+      const newLink = result.link
 
-    toast({
-      title: "Candidate accepted",
-      description: `${candidate.orderNo} has been added to ${candidate.suggestedColumn.toUpperCase()}.`,
+      if (candidate.suggestedColumn === "same") {
+        setSameLinks((prev) => [...prev, newLink])
+      } else if (candidate.suggestedColumn === "relations") {
+        setRelationLinks((prev) => [...prev, newLink])
+      } else {
+        setReferenceLinks((prev) => [...prev, newLink])
+      }
+
+      setCandidates((prev) => prev.filter((c) => c.id !== candidate.id))
+
+      // Add audit log entry
+      await addAuditLogEntry(
+        currentOrder.id,
+        "added",
+        "candidate",
+        candidate.orderNo,
+        candidate.suggestedColumn,
+        "Accepted candidate suggestion"
+      )
+
+      addLocalAuditLogEntry({
+        action: "added",
+        type: "candidate",
+        targetOrderNo: candidate.orderNo,
+        column: candidate.suggestedColumn,
+        details: "Accepted candidate suggestion",
+      })
+
+      toast({
+        title: "Candidate accepted",
+        description: `${candidate.orderNo} has been added to ${candidate.suggestedColumn.toUpperCase()}.`,
+      })
     })
   }
 
@@ -233,10 +312,18 @@ export function ImageAssetManagement() {
     linkInfo: null,
   })
 
-  const currentOrder = mockData.currentOrder
-
   return (
     <div className="min-h-screen bg-background">
+      {/* Loading overlay */}
+      {isPending && (
+        <div className="fixed inset-0 bg-background/50 backdrop-blur-sm z-50 flex items-center justify-center">
+          <div className="flex items-center gap-2 bg-card px-4 py-2 rounded-lg shadow-lg border">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span className="text-sm">Saving...</span>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <header className="border-b border-border bg-card">
         <div className="px-4 md:px-6 py-4">
@@ -312,9 +399,9 @@ export function ImageAssetManagement() {
               onRemoveLink={handleRemoveLink}
               expandedGroups={expandedGroups}
               onToggleGroup={handleToggleGroup}
-              availableOrders={mockData.allOrders}
+              availableOrders={initialData.allOrders}
               displayAsImage={displayAsImage}
-              imageAssets={mockData.imageAssets}
+              imageAssets={imageAssets}
             />
             <LinkColumn
               title="RELATIONS"
@@ -325,9 +412,9 @@ export function ImageAssetManagement() {
               onRemoveLink={handleRemoveLink}
               expandedGroups={expandedGroups}
               onToggleGroup={handleToggleGroup}
-              availableOrders={mockData.allOrders}
+              availableOrders={initialData.allOrders}
               displayAsImage={displayAsImage}
-              imageAssets={mockData.imageAssets}
+              imageAssets={imageAssets}
             />
             <LinkColumn
               title="REFERENCES"
@@ -338,9 +425,9 @@ export function ImageAssetManagement() {
               onRemoveLink={handleRemoveLink}
               expandedGroups={expandedGroups}
               onToggleGroup={handleToggleGroup}
-              availableOrders={mockData.allOrders}
+              availableOrders={initialData.allOrders}
               displayAsImage={displayAsImage}
-              imageAssets={mockData.imageAssets}
+              imageAssets={imageAssets}
             />
           </div>
         </div>
@@ -351,7 +438,7 @@ export function ImageAssetManagement() {
             <AuditLogPanel entries={auditLog} />
             <CandidatesPanel candidates={candidates} onAcceptCandidate={handleAcceptCandidate} />
             <ImageAssetsPanel
-              images={mockData.imageAssets}
+              images={imageAssets}
               selectedImage={selectedImage}
               onSelectImage={setSelectedImage}
             />
