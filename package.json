@@ -7,6 +7,13 @@
     "dev": "next dev",
     "lint": "eslint .",
     "smoke:supabase": "node scripts/smoke-test-supabase.mjs",
+    "supabase:login": "supabase login --no-browser",
+    "supabase:link": "supabase link",
+    "supabase:pull": "supabase db pull",
+    "supabase:push": "supabase db push",
+    "supabase:start": "supabase start",
+    "supabase:status": "supabase status",
+    "supabase:stop": "supabase stop",
     "start": "next start"
   },
   "dependencies": {
@@ -69,6 +76,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "postcss": "^8.5",
+    "supabase": "^2.91.0",
     "tailwindcss": "^4.1.9",
     "tw-animate-css": "1.3.3",
     "typescript": "^5"
