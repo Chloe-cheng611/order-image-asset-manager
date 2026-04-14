@@ -13,6 +13,7 @@ import { RemoveLinkDialog } from "@/components/remove-link-dialog"
 import { AuditLogPanel } from "@/components/audit-log-panel"
 import { KeyboardShortcutsHint } from "@/components/keyboard-shortcuts-hint"
 import { ExportDropdown } from "@/components/export-dropdown"
+import { SignOutButton } from "@/components/auth/sign-out-button"
 import { addLink, removeLink, acceptCandidate, addAuditLogEntry } from "@/lib/actions"
 import { useToast } from "@/hooks/use-toast"
 import type { Link, Candidate, AuditLogEntry, Order, ImageAsset } from "@/lib/types"
@@ -31,9 +32,10 @@ interface InitialData {
 
 interface ImageAssetManagementProps {
   initialData: InitialData
+  userEmail: string | null
 }
 
-export function ImageAssetManagement({ initialData }: ImageAssetManagementProps) {
+export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManagementProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
   const [displayAsImage, setDisplayAsImage] = useState(false)
@@ -354,6 +356,7 @@ export function ImageAssetManagement({ initialData }: ImageAssetManagementProps)
                 Created: {currentOrder.createdDate} • Updated: {currentOrder.updatedDate}
               </p>
             </div>
+            <SignOutButton email={userEmail} />
           </div>
         </div>
 
