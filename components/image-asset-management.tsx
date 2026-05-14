@@ -1,23 +1,37 @@
 "use client"
 
-import { useState, useEffect, useRef, useTransition } from "react"
-import { Badge } from "@/components/ui/badge"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { Search, ChevronRight, Home, Package, Loader2 } from "lucide-react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  ClipboardList,
+  GalleryVerticalEnd,
+  ImageIcon,
+  LayoutDashboard,
+  Package,
+  Search,
+  Workflow,
+} from "lucide-react"
 import { LinkColumn } from "@/components/link-column"
 import { CandidatesPanel } from "@/components/candidates-panel"
 import { ImageAssetsPanel } from "@/components/image-assets-panel"
+import { LanguageSwitcher } from "@/components/language-switcher"
 import { RemoveLinkDialog } from "@/components/remove-link-dialog"
 import { AuditLogPanel } from "@/components/audit-log-panel"
 import { KeyboardShortcutsHint } from "@/components/keyboard-shortcuts-hint"
 import { ExportDropdown } from "@/components/export-dropdown"
 import { SignOutButton } from "@/components/auth/sign-out-button"
-import { addLink, removeLink, acceptCandidate, addAuditLogEntry } from "@/lib/actions"
+import { PanelErrorBoundary } from "@/components/panel-error-boundary"
+import { useLocale } from "@/components/providers/locale-provider"
+import { TruncatedTooltip } from "@/components/truncated-tooltip"
+import { addAuditLogEntry, acceptCandidate, addLink, removeLink, removeCandidate } from "@/lib/actions"
+import { useDashboardShortcuts } from "@/hooks/use-dashboard-shortcuts"
 import { useToast } from "@/hooks/use-toast"
-import type { Link, Candidate, AuditLogEntry, Order, ImageAsset } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import type { AuditLogEntry, Candidate, ImageAsset, Link, Order } from "@/lib/types"
 
 interface InitialData {
   currentOrder: Order
@@ -35,13 +49,27 @@ interface ImageAssetManagementProps {
   userEmail: string | null
 }
 
+const matchesLink = (link: Link, query: string) => {
+  const haystack = [link.orderNo, link.title, link.group ?? ""].join(" ").toLowerCase()
+  return haystack.includes(query)
+}
+
+const normalizeDisplayStatus = (status: string | null | undefined) => {
+  const normalized = status?.toLowerCase()
+  return normalized && normalized.length > 0 ? normalized : "active"
+}
+
 export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManagementProps) {
+  const { messages } = useLocale()
+  const router = useRouter()
   const [searchQuery, setSearchQuery] = useState("")
-  const [selectedImage, setSelectedImage] = useState<string | null>(null)
+  const [selectedImage, setSelectedImage] = useState<string | null>(initialData.imageAssets[0]?.id ?? null)
   const [displayAsImage, setDisplayAsImage] = useState(false)
+  const [areRailPanelsLoading, setAreRailPanelsLoading] = useState(true)
+  const [highlightedAuditEntryId, setHighlightedAuditEntryId] = useState<string | null>(null)
   const { toast } = useToast()
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const [isMobile, setIsMobile] = useState(false)
+  const highlightTimeoutRef = useRef<number | null>(null)
   const [isPending, startTransition] = useTransition()
 
   const [sameLinks, setSameLinks] = useState<Link[]>(initialData.sameLinks)
@@ -49,62 +77,138 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
   const [referenceLinks, setReferenceLinks] = useState<Link[]>(initialData.referenceLinks)
   const [candidates, setCandidates] = useState<Candidate[]>(initialData.candidates)
   const [auditLog, setAuditLog] = useState<AuditLogEntry[]>(initialData.auditLog)
-  const [imageAssets] = useState<ImageAsset[]>(initialData.imageAssets)
-
+  const [imageAssets, setImageAssets] = useState<ImageAsset[]>(initialData.imageAssets)
+  const [assetStatus, setAssetStatus] = useState<Order["assetStatus"]>(initialData.currentOrder.assetStatus)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(["main", "variants", "accessories"]))
 
   const currentOrder = initialData.currentOrder
+  const currentStatusKey = normalizeDisplayStatus(currentOrder.status) as keyof typeof messages.labels.status
+  const currentStatus =
+    messages.labels.status[currentStatusKey] ?? currentOrder.status ?? messages.labels.status.active
+  const validAssetStatuses = ["ready", "partial", "missing"] as const
+  const resolvedAssetStatus: "ready" | "partial" | "missing" = validAssetStatuses.includes(assetStatus as "ready" | "partial" | "missing") ? (assetStatus as "ready" | "partial" | "missing") : "partial"
+  const getColumnLabel = (type: "same" | "relations" | "references") => messages.labels.columns[type]
+  const normalizedQuery = searchQuery.trim().toLowerCase()
+  const isFiltered = normalizedQuery.length > 0
+
+  const filteredSameLinks = useMemo(
+    () => (normalizedQuery ? sameLinks.filter((link) => matchesLink(link, normalizedQuery)) : sameLinks),
+    [normalizedQuery, sameLinks],
+  )
+  const filteredRelationLinks = useMemo(
+    () => (normalizedQuery ? relationLinks.filter((link) => matchesLink(link, normalizedQuery)) : relationLinks),
+    [normalizedQuery, relationLinks],
+  )
+  const filteredReferenceLinks = useMemo(
+    () => (normalizedQuery ? referenceLinks.filter((link) => matchesLink(link, normalizedQuery)) : referenceLinks),
+    [normalizedQuery, referenceLinks],
+  )
+
+  const visibleLinks = filteredSameLinks.length + filteredRelationLinks.length + filteredReferenceLinks.length
+  const totalLinks = sameLinks.length + relationLinks.length + referenceLinks.length
 
   useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 1024)
-    checkMobile()
-    window.addEventListener("resize", checkMobile)
-    return () => window.removeEventListener("resize", checkMobile)
+    const timer = window.setTimeout(() => setAreRailPanelsLoading(false), 520)
+    return () => window.clearTimeout(timer)
   }, [])
 
-  useEffect(() => {
-    const handleKeyPress = (e: KeyboardEvent) => {
-      // "/" focuses search
-      if (e.key === "/" && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault()
-        searchInputRef.current?.focus()
+  useEffect(
+    () => () => {
+      if (highlightTimeoutRef.current) {
+        window.clearTimeout(highlightTimeoutRef.current)
       }
-      // "D" toggles display mode
-      else if ((e.key === "d" || e.key === "D") && !e.ctrlKey && !e.metaKey) {
-        const target = e.target as HTMLElement
-        if (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA") {
-          e.preventDefault()
-          setDisplayAsImage((prev) => !prev)
-          toast({
-            title: "Display mode toggled",
-            description: `Now showing ${!displayAsImage ? "image names" : "order titles"}`,
-          })
-        }
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyPress)
-    return () => window.removeEventListener("keydown", handleKeyPress)
-  }, [displayAsImage, toast])
+    },
+    [],
+  )
 
   const handleToggleGroup = (group: string) => {
-    const newExpanded = new Set(expandedGroups)
-    if (newExpanded.has(group)) {
-      newExpanded.delete(group)
+    const nextExpanded = new Set(expandedGroups)
+
+    if (nextExpanded.has(group)) {
+      nextExpanded.delete(group)
     } else {
-      newExpanded.add(group)
+      nextExpanded.add(group)
     }
-    setExpandedGroups(newExpanded)
+
+    setExpandedGroups(nextExpanded)
   }
 
-  const addLocalAuditLogEntry = (entry: Omit<AuditLogEntry, "id" | "timestamp">) => {
+  const scheduleAuditHighlightClear = (entryId: string) => {
+    if (highlightTimeoutRef.current) {
+      window.clearTimeout(highlightTimeoutRef.current)
+    }
+
+    setHighlightedAuditEntryId(entryId)
+    highlightTimeoutRef.current = window.setTimeout(() => {
+      setHighlightedAuditEntryId((currentId) => (currentId === entryId ? null : currentId))
+    }, 2200)
+  }
+
+  const addLocalAuditLogEntry = (entry: Omit<AuditLogEntry, "id" | "timestamp">, id = `temp-${Date.now()}`) => {
     const newEntry: AuditLogEntry = {
       ...entry,
-      id: `temp-${Date.now()}`,
+      id,
       timestamp: "Just now",
     }
+
     setAuditLog((prev) => [newEntry, ...prev])
+    scheduleAuditHighlightClear(newEntry.id)
+    return newEntry.id
   }
+
+  const removeLocalAuditLogEntry = (id: string) => {
+    setAuditLog((prev) => prev.filter((entry) => entry.id !== id))
+  }
+
+  const updateLinksByType = (
+    type: "same" | "relations" | "references",
+    updater: (currentLinks: Link[]) => Link[],
+  ) => {
+    if (type === "same") {
+      setSameLinks(updater)
+      return
+    }
+
+    if (type === "relations") {
+      setRelationLinks(updater)
+      return
+    }
+
+    setReferenceLinks(updater)
+  }
+
+  const toggleDisplayMode = (nextValue?: boolean) => {
+    setDisplayAsImage((currentValue) => {
+      const resolvedNextValue = nextValue ?? !currentValue
+      toast({
+        title: messages.dashboard.toasts.displayModeToggled,
+        description: messages.dashboard.toasts.displayModeDescription(resolvedNextValue),
+      })
+      return resolvedNextValue
+    })
+  }
+
+  const handleEscape = () => {
+    if (removeDialog.open) {
+      setRemoveDialog({ open: false, linkId: null, linkType: null, linkInfo: null })
+      return
+    }
+
+    if (selectedImage) {
+      setSelectedImage(null)
+      return
+    }
+
+    if (searchQuery) {
+      setSearchQuery("")
+    }
+  }
+
+  useDashboardShortcuts({
+    searchInputRef,
+    onEscape: handleEscape,
+    onToggleDisplayMode: toggleDisplayMode,
+  })
 
   const handleAddLink = async (orderNo: string, title: string, type: "same" | "relations" | "references") => {
     const existingLinks = type === "same" ? sameLinks : type === "relations" ? relationLinks : referenceLinks
@@ -112,63 +216,79 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
 
     if (isDuplicate) {
       toast({
-        title: "Already linked",
-        description: `${orderNo} is already in the ${type.toUpperCase()} column.`,
+        title: messages.dashboard.toasts.alreadyLinked,
+        description: messages.dashboard.toasts.duplicateInColumn(orderNo, getColumnLabel(type)),
         variant: "destructive",
       })
       return
     }
 
+    const optimisticLinkId = `temp-link-${Date.now()}`
+    const optimisticAuditId = `temp-audit-${Date.now()}`
+    const optimisticLink: Link = {
+      id: optimisticLinkId,
+      orderNo,
+      title,
+    }
+
+    updateLinksByType(type, (currentLinks) => [...currentLinks, optimisticLink])
+    addLocalAuditLogEntry(
+      {
+        action: "added",
+        type: "link",
+        targetOrderNo: orderNo,
+        column: type,
+        details: messages.dashboard.auditDetails.addedToColumn(getColumnLabel(type)),
+      },
+      optimisticAuditId,
+    )
+
     startTransition(async () => {
       const result = await addLink(currentOrder.id, orderNo, type)
-      
+
       if (!result.success || !result.link) {
+        updateLinksByType(type, (currentLinks) => currentLinks.filter((link) => link.id !== optimisticLinkId))
+        removeLocalAuditLogEntry(optimisticAuditId)
         toast({
-          title: "Error",
-          description: result.error || "Failed to add link",
+          title: messages.dashboard.toasts.error,
+          description: result.error || messages.dashboard.toasts.failedToAddLink,
           variant: "destructive",
         })
         return
       }
 
-      const newLink = result.link
+      updateLinksByType(type, (currentLinks) =>
+        currentLinks.map((link) => (link.id === optimisticLinkId ? result.link! : link)),
+      )
 
-      if (type === "same") {
-        setSameLinks((prev) => [...prev, newLink])
-      } else if (type === "relations") {
-        setRelationLinks((prev) => [...prev, newLink])
-      } else {
-        setReferenceLinks((prev) => [...prev, newLink])
-      }
-
-      // Add audit log entry
-      await addAuditLogEntry(
+      const auditResult = await addAuditLogEntry(
         currentOrder.id,
         "added",
         "link",
         orderNo,
         type,
-        `Added to ${type.toUpperCase()} column`
+        messages.dashboard.auditDetails.addedToColumn(getColumnLabel(type)),
       )
 
-      addLocalAuditLogEntry({
-        action: "added",
-        type: "link",
-        targetOrderNo: orderNo,
-        column: type,
-        details: `Added to ${type.toUpperCase()} column`,
-      })
+      if (!auditResult.success) {
+        removeLocalAuditLogEntry(optimisticAuditId)
+        toast({
+          title: messages.dashboard.toasts.linkSavedNoAudit,
+          description: messages.dashboard.toasts.linkSavedNoAuditDescription,
+          variant: "destructive",
+        })
+      }
 
       toast({
-        title: "Link added",
-        description: `${orderNo} has been added to ${type.toUpperCase()}.`,
+        title: messages.dashboard.toasts.linkAdded,
+        description: messages.dashboard.toasts.linkAddedDescription(orderNo, getColumnLabel(type)),
       })
     })
   }
 
   const handleRemoveLink = (id: string, type: "same" | "relations" | "references") => {
     const links = type === "same" ? sameLinks : type === "relations" ? relationLinks : referenceLinks
-    const link = links.find((l) => l.id === id)
+    const link = links.find((candidateLink) => candidateLink.id === id)
 
     if (link) {
       setRemoveDialog({
@@ -190,30 +310,29 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
 
       if (!result.success) {
         toast({
-          title: "Error",
-          description: result.error || "Failed to remove link",
+          title: messages.dashboard.toasts.error,
+          description: result.error || messages.dashboard.toasts.failedToRemoveLink,
           variant: "destructive",
         })
         return
       }
 
       if (linkType === "same") {
-        setSameLinks((prev) => prev.filter((l) => l.id !== linkId))
+        setSameLinks((prev) => prev.filter((link) => link.id !== linkId))
       } else if (linkType === "relations") {
-        setRelationLinks((prev) => prev.filter((l) => l.id !== linkId))
+        setRelationLinks((prev) => prev.filter((link) => link.id !== linkId))
       } else {
-        setReferenceLinks((prev) => prev.filter((l) => l.id !== linkId))
+        setReferenceLinks((prev) => prev.filter((link) => link.id !== linkId))
       }
 
       if (linkInfo) {
-        // Add audit log entry
         await addAuditLogEntry(
           currentOrder.id,
           "removed",
           "link",
           linkInfo.orderNo,
           linkType,
-          `Removed from ${linkType.toUpperCase()} column`
+          messages.dashboard.auditDetails.removedFromColumn(getColumnLabel(linkType)),
         )
 
         addLocalAuditLogEntry({
@@ -221,13 +340,13 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
           type: "link",
           targetOrderNo: linkInfo.orderNo,
           column: linkType,
-          details: `Removed from ${linkType.toUpperCase()} column`,
+          details: messages.dashboard.auditDetails.removedFromColumn(getColumnLabel(linkType)),
         })
       }
 
       toast({
-        title: "Link removed",
-        description: "The link has been successfully removed.",
+        title: messages.dashboard.toasts.linkRemoved,
+        description: messages.dashboard.toasts.linkRemovedDescription,
       })
 
       setRemoveDialog({ open: false, linkId: null, linkType: null, linkInfo: null })
@@ -246,8 +365,8 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
 
     if (isDuplicate) {
       toast({
-        title: "Already linked",
-        description: `${candidate.orderNo} is already in the ${candidate.suggestedColumn.toUpperCase()} column.`,
+        title: messages.dashboard.toasts.alreadyLinked,
+        description: messages.dashboard.toasts.duplicateInColumn(candidate.orderNo, getColumnLabel(candidate.suggestedColumn)),
         variant: "destructive",
       })
       return
@@ -257,34 +376,37 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
       const result = await acceptCandidate(candidate.id, currentOrder.id)
 
       if (!result.success || !result.link) {
+        // Server deleted the candidate due to dedup — sync local state
+        if (result.error?.includes("already in")) {
+          setCandidates((prev) => prev.filter((c) => c.id !== candidate.id))
+        }
         toast({
-          title: "Error",
-          description: result.error || "Failed to accept candidate",
+          title: messages.dashboard.toasts.error,
+          description: result.error || messages.dashboard.toasts.failedToAcceptCandidate,
           variant: "destructive",
         })
         return
       }
 
-      const newLink = result.link
+      const acceptedLink = result.link
 
       if (candidate.suggestedColumn === "same") {
-        setSameLinks((prev) => [...prev, newLink])
+        setSameLinks((prev) => [...prev, acceptedLink])
       } else if (candidate.suggestedColumn === "relations") {
-        setRelationLinks((prev) => [...prev, newLink])
+        setRelationLinks((prev) => [...prev, acceptedLink])
       } else {
-        setReferenceLinks((prev) => [...prev, newLink])
+        setReferenceLinks((prev) => [...prev, acceptedLink])
       }
 
-      setCandidates((prev) => prev.filter((c) => c.id !== candidate.id))
+      setCandidates((prev) => prev.filter((currentCandidate) => currentCandidate.id !== candidate.id))
 
-      // Add audit log entry
       await addAuditLogEntry(
         currentOrder.id,
         "added",
         "candidate",
         candidate.orderNo,
         candidate.suggestedColumn,
-        "Accepted candidate suggestion"
+        messages.dashboard.auditDetails.acceptedCandidate,
       )
 
       addLocalAuditLogEntry({
@@ -292,14 +414,78 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
         type: "candidate",
         targetOrderNo: candidate.orderNo,
         column: candidate.suggestedColumn,
-        details: "Accepted candidate suggestion",
+        details: messages.dashboard.auditDetails.acceptedCandidate,
       })
 
       toast({
-        title: "Candidate accepted",
-        description: `${candidate.orderNo} has been added to ${candidate.suggestedColumn.toUpperCase()}.`,
+        title: messages.dashboard.toasts.candidateAccepted,
+        description: messages.dashboard.toasts.candidateAcceptedDescription(
+          candidate.orderNo,
+          getColumnLabel(candidate.suggestedColumn),
+        ),
       })
     })
+  }
+
+  const handleDismissCandidate = (candidate: Candidate) => {
+    setCandidates((prev) => prev.filter((c) => c.id !== candidate.id))
+
+    startTransition(async () => {
+      const result = await removeCandidate(candidate.id)
+
+      if (!result.success) {
+        setCandidates((prev) => [...prev, candidate])
+        toast({
+          title: messages.dashboard.toasts.error,
+          description: result.error || messages.dashboard.toasts.failedToAcceptCandidate,
+          variant: "destructive",
+        })
+      }
+    })
+  }
+
+  const handleAssetUploaded = ({
+    asset,
+    auditLogEntry,
+    assetStatus: nextAssetStatus,
+  }: {
+    asset: ImageAsset
+    auditLogEntry: AuditLogEntry
+    assetStatus: Order["assetStatus"]
+  }) => {
+    setImageAssets((prev) => [asset, ...prev])
+    setSelectedImage(asset.id)
+    setAssetStatus(nextAssetStatus)
+    setAuditLog((prev) => [auditLogEntry, ...prev])
+    scheduleAuditHighlightClear(auditLogEntry.id)
+    toast({
+      title: messages.dashboard.panels.assets.uploadComplete,
+      description: messages.dashboard.panels.assets.uploadCompleteDescription(asset.filename),
+    })
+  }
+
+  const handleAssetUpdated = ({
+    asset,
+    auditLogEntry,
+    assetStatus: nextAssetStatus,
+  }: {
+    asset: ImageAsset
+    auditLogEntry: AuditLogEntry
+    assetStatus: Order["assetStatus"]
+  }) => {
+    setImageAssets((prev) =>
+      prev.map((currentAsset) => {
+        if (currentAsset.id === asset.id) {
+          return asset
+        }
+
+        return asset.isHero && currentAsset.isHero ? { ...currentAsset, isHero: false } : currentAsset
+      }),
+    )
+    setSelectedImage(asset.id)
+    setAssetStatus(nextAssetStatus)
+    setAuditLog((prev) => [auditLogEntry, ...prev])
+    scheduleAuditHighlightClear(auditLogEntry.id)
   }
 
   const [removeDialog, setRemoveDialog] = useState<{
@@ -315,145 +501,264 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
   })
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Loading overlay */}
+    <div className="ops-dashboard">
       {isPending && (
-        <div className="fixed inset-0 bg-background/50 backdrop-blur-sm z-50 flex items-center justify-center">
-          <div className="flex items-center gap-2 bg-card px-4 py-2 rounded-lg shadow-lg border">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span className="text-sm">Saving...</span>
-          </div>
+        <div className="pointer-events-none fixed right-4 top-4 z-50">
+            <div className="ops-panel flex items-center gap-3 px-5 py-4">
+              <span className="h-2.5 w-2.5 rounded-full bg-indigo-500 animate-pulse" />
+              <div>
+                <p className="ops-kicker">{messages.common.syncing}</p>
+                <p className="text-sm font-medium text-slate-900">{messages.common.syncingDescription}</p>
+              </div>
+            </div>
         </div>
       )}
 
-      {/* Header */}
-      <header className="border-b border-border bg-card">
-        <div className="px-4 md:px-6 py-4">
-          {/* Breadcrumbs */}
-          <div className="flex items-center gap-2 text-sm text-muted-foreground mb-3 overflow-x-auto">
-            <Home className="h-4 w-4 flex-shrink-0" />
-            <ChevronRight className="h-4 w-4 flex-shrink-0" />
-            <span className="whitespace-nowrap">Orders</span>
-            <ChevronRight className="h-4 w-4 flex-shrink-0" />
-            <span className="whitespace-nowrap">Spring 2024</span>
-            <ChevronRight className="h-4 w-4 flex-shrink-0" />
-            <span className="text-foreground font-medium whitespace-nowrap">{currentOrder.orderNo}</span>
-          </div>
-
-          {/* Order Title & Status */}
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-3 flex-wrap">
-                <Package className="h-6 w-6 text-primary flex-shrink-0" />
-                <h1 className="text-xl md:text-2xl font-semibold text-balance break-words">
-                  {currentOrder.orderNo} - {currentOrder.title}
-                </h1>
-                <Badge variant={currentOrder.status === "active" ? "default" : "secondary"} className="capitalize">
-                  {currentOrder.status}
-                </Badge>
-              </div>
-              <p className="text-sm text-muted-foreground mt-2">
-                Created: {currentOrder.createdDate} • Updated: {currentOrder.updatedDate}
-              </p>
-            </div>
-            <SignOutButton email={userEmail} />
-          </div>
-        </div>
-
-        {/* Toolbar */}
-        <div className="px-4 md:px-6 py-3 border-t border-border bg-muted/30">
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex-1 min-w-[200px] relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                ref={searchInputRef}
-                placeholder="Search orders by number or title... (Press / to focus)"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-background"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-background border border-border">
-                <Switch id="display-mode" checked={displayAsImage} onCheckedChange={setDisplayAsImage} />
-                <Label htmlFor="display-mode" className="text-sm cursor-pointer whitespace-nowrap">
-                  Display as Image Name
-                </Label>
+      <div className="mx-auto max-w-[1680px] px-4 py-4 md:px-6 xl:px-8">
+        <div className="grid gap-4 xl:grid-cols-[76px_minmax(0,1fr)]">
+          <aside className="hidden xl:block">
+            <div className="ops-nav sticky top-4 flex h-[calc(100vh-2rem)] flex-col items-center justify-between px-3 py-4">
+              <div className="flex flex-col items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-sm font-semibold tracking-[0.24em] text-white">
+                  OA
+                </div>
+                <nav className="flex flex-col gap-2">
+                    {[
+                      { href: "#overview", label: messages.dashboard.nav.overview, icon: LayoutDashboard },
+                      { href: "#connections", label: messages.dashboard.nav.connections, icon: Workflow },
+                      { href: "#assets", label: messages.dashboard.nav.assets, icon: GalleryVerticalEnd },
+                      { href: "#activity", label: messages.dashboard.nav.activity, icon: ClipboardList },
+                    ].map(({ href, label, icon: Icon }, index) => (
+                      <a
+                        key={label}
+                        className={`ops-nav-button ops-focus-ring ${index === 0 ? "ops-nav-button-active" : ""}`}
+                        href={href}
+                        title={label}
+                      >
+                        <Icon className="h-5 w-5" />
+                    </a>
+                  ))}
+                </nav>
               </div>
 
-              <ExportDropdown sameLinks={sameLinks} relationLinks={relationLinks} referenceLinks={referenceLinks} />
+              <div className="flex flex-col items-center gap-2">
+                <div title={userEmail ?? ""} className="flex h-9 w-9 cursor-default items-center justify-center rounded-full bg-white/8 text-xs font-semibold text-white/70 border border-white/10">
+                  {(userEmail ?? "?")[0]?.toUpperCase()}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      </header>
+          </aside>
 
-      {/* Main Content */}
-      <div className={cn("flex flex-col lg:flex-row", isMobile ? "h-auto" : "h-[calc(100vh-180px)]")}>
-        {/* Left Side - 3 Columns */}
-        <div className="flex-1 p-4 md:p-6 overflow-auto">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 h-full">
-            <LinkColumn
-              title="SAME"
-              description="Identical orders"
-              links={sameLinks}
-              type="same"
-              onAddLink={handleAddLink}
-              onRemoveLink={handleRemoveLink}
-              expandedGroups={expandedGroups}
-              onToggleGroup={handleToggleGroup}
-              availableOrders={initialData.allOrders}
-              displayAsImage={displayAsImage}
-              imageAssets={imageAssets}
-            />
-            <LinkColumn
-              title="RELATIONS"
-              description="Related orders"
-              links={relationLinks}
-              type="relations"
-              onAddLink={handleAddLink}
-              onRemoveLink={handleRemoveLink}
-              expandedGroups={expandedGroups}
-              onToggleGroup={handleToggleGroup}
-              availableOrders={initialData.allOrders}
-              displayAsImage={displayAsImage}
-              imageAssets={imageAssets}
-            />
-            <LinkColumn
-              title="REFERENCES"
-              description="Reference orders"
-              links={referenceLinks}
-              type="references"
-              onAddLink={handleAddLink}
-              onRemoveLink={handleRemoveLink}
-              expandedGroups={expandedGroups}
-              onToggleGroup={handleToggleGroup}
-              availableOrders={initialData.allOrders}
-              displayAsImage={displayAsImage}
-              imageAssets={imageAssets}
-            />
-          </div>
-        </div>
+          <div className="space-y-4">
+            <header id="overview" className="rounded-xl border border-zinc-200 bg-white">
+              {/* Toolbar row */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 px-4 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-widest text-zinc-400">{messages.dashboard.appName}</span>
+                  <LanguageSwitcher className="hidden md:flex" />
+                  <Select value={currentOrder.orderNo} onValueChange={(orderNo) => router.push(`/orders/${orderNo}`)}>
+                    <SelectTrigger className="ops-focus-ring h-6 gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2 text-[11.5px] font-medium text-zinc-600 shadow-none">
+                      <Package className="h-3 w-3 shrink-0" />
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {initialData.allOrders.map((order) => (
+                        <SelectItem key={order.id} value={order.orderNo}>{order.orderNo}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span className="inline-flex h-5 items-center rounded-full bg-emerald-50 px-2 text-[10.5px] font-medium text-emerald-700">
+                    {currentStatus}
+                  </span>
+                </div>
 
-        {/* Right Side Panels */}
-        <div className="w-full lg:w-96 border-t lg:border-l lg:border-t-0 border-border bg-card overflow-auto">
-          <div className="p-4 md:p-6 space-y-6">
-            <AuditLogPanel entries={auditLog} />
-            <CandidatesPanel candidates={candidates} onAcceptCandidate={handleAcceptCandidate} />
-            <ImageAssetsPanel
-              images={imageAssets}
-              selectedImage={selectedImage}
-              onSelectImage={setSelectedImage}
-            />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                    <Input
+                      ref={searchInputRef}
+                      className="ops-focus-ring h-8 rounded-lg border-zinc-200 bg-zinc-50 pl-8 pr-3 text-[13px] placeholder:text-zinc-400 focus:bg-white"
+                      placeholder={messages.dashboard.searchPlaceholder}
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                    />
+                  </div>
+                  {isFiltered ? (
+                    <span className="flex items-center gap-1 text-[12px] font-medium text-indigo-600">
+                      <Search className="h-3 w-3" />{messages.dashboard.resultsVisible(visibleLinks)}
+                    </span>
+                  ) : null}
+                  <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5">
+                    <Switch id="display-mode" checked={displayAsImage} onCheckedChange={toggleDisplayMode} />
+                    <Label htmlFor="display-mode" className="cursor-pointer text-[12px] text-zinc-600">
+                      {messages.dashboard.imageLabels}
+                    </Label>
+                  </div>
+                  <ExportDropdown
+                    className="h-8 rounded-lg border-zinc-200 bg-zinc-50 px-3 text-[13px] shadow-none"
+                    relationLinks={relationLinks}
+                    referenceLinks={referenceLinks}
+                    sameLinks={sameLinks}
+                  />
+                  <SignOutButton
+                    buttonClassName="ops-focus-ring h-8 rounded-lg border-zinc-200 bg-zinc-50 px-3 text-[12.5px] text-zinc-600 shadow-none hover:bg-zinc-100"
+                    email={null}
+                    showEmail={false}
+                    variant="outline"
+                  />
+                </div>
+              </div>
+
+              {/* Title row */}
+              <div className="px-4 py-3.5">
+                <TruncatedTooltip
+                  as="h1"
+                  className="text-[18px] font-semibold leading-tight tracking-tight text-zinc-900"
+                  text={currentOrder.title}
+                />
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-mono text-[11.5px] text-zinc-400">{currentOrder.orderNo}</span>
+                  <span className="text-zinc-300">·</span>
+                  <span className="text-[12px] text-zinc-400">
+                    {messages.dashboard.createdPrefix} {currentOrder.createdDate}
+                  </span>
+                  <span className="text-zinc-300">·</span>
+                  <span className="text-[12px] text-zinc-400">
+                    {messages.dashboard.updatedPrefix} {currentOrder.updatedDate}
+                  </span>
+                  <span className="text-zinc-300">·</span>
+                  <span className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    resolvedAssetStatus === "ready" ? "bg-emerald-50 text-emerald-700" :
+                    resolvedAssetStatus === "partial" ? "bg-amber-50 text-amber-700" :
+                    "bg-rose-50 text-rose-700"
+                  )}>
+                    <ImageIcon className="h-2.5 w-2.5" />
+                    {messages.dashboard.panels.assets.readinessLabels[resolvedAssetStatus]}
+                  </span>
+                  <span className="text-zinc-300">·</span>
+                  <span className="text-[12px] text-zinc-400">
+                    {messages.dashboard.heroDescription}
+                  </span>
+                </div>
+              </div>
+            </header>
+
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem]">
+              <section id="connections" className="ops-panel overflow-hidden">
+                <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3">
+                  <h2 className="text-[13px] font-semibold text-zinc-700">{messages.dashboard.connections.title}</h2>
+                  <span className="text-[11.5px] text-zinc-400">
+                    {totalLinks}
+                  </span>
+                </div>
+
+                <div className="grid divide-y divide-zinc-100 lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+                  <LinkColumn
+                    availableOrders={initialData.allOrders}
+                    description={messages.dashboard.connections.column.same.description}
+                    displayAsImage={displayAsImage}
+                    expandedGroups={expandedGroups}
+                    imageAssets={imageAssets}
+                    isFiltered={isFiltered}
+                    links={filteredSameLinks}
+                    onAddLink={handleAddLink}
+                    onRemoveLink={handleRemoveLink}
+                    onToggleGroup={handleToggleGroup}
+                    title={messages.dashboard.connections.column.same.title}
+                    totalCount={sameLinks.length}
+                    type="same"
+                  />
+                  <LinkColumn
+                    availableOrders={initialData.allOrders}
+                    description={messages.dashboard.connections.column.relations.description}
+                    displayAsImage={displayAsImage}
+                    expandedGroups={expandedGroups}
+                    imageAssets={imageAssets}
+                    isFiltered={isFiltered}
+                    links={filteredRelationLinks}
+                    onAddLink={handleAddLink}
+                    onRemoveLink={handleRemoveLink}
+                    onToggleGroup={handleToggleGroup}
+                    title={messages.dashboard.connections.column.relations.title}
+                    totalCount={relationLinks.length}
+                    type="relations"
+                  />
+                  <LinkColumn
+                    availableOrders={initialData.allOrders}
+                    description={messages.dashboard.connections.column.references.description}
+                    displayAsImage={displayAsImage}
+                    expandedGroups={expandedGroups}
+                    imageAssets={imageAssets}
+                    isFiltered={isFiltered}
+                    links={filteredReferenceLinks}
+                    onAddLink={handleAddLink}
+                    onRemoveLink={handleRemoveLink}
+                    onToggleGroup={handleToggleGroup}
+                    title={messages.dashboard.connections.column.references.title}
+                    totalCount={referenceLinks.length}
+                    type="references"
+                  />
+                </div>
+              </section>
+
+              <aside className="space-y-2 xl:sticky xl:top-4 xl:self-start">
+                <div id="assets">
+                  <PanelErrorBoundary
+                    retryLabel={messages.common.retryPanel}
+                    title={messages.dashboard.panels.assets.title}
+                    description={messages.common.genericPanelErrorDescription}
+                  >
+                    <ImageAssetsPanel
+                      assetStatus={assetStatus}
+                      images={imageAssets}
+                      isLoading={areRailPanelsLoading}
+                      onAssetUploaded={handleAssetUploaded}
+                      onAssetUpdated={handleAssetUpdated}
+                      onSelectImage={setSelectedImage}
+                      orderId={currentOrder.id}
+                      selectedImage={selectedImage}
+                    />
+                  </PanelErrorBoundary>
+                </div>
+                <div>
+                  <PanelErrorBoundary
+                    retryLabel={messages.common.retryPanel}
+                    title={messages.dashboard.panels.candidates.title}
+                    description={messages.common.genericPanelErrorDescription}
+                  >
+                    <CandidatesPanel
+                      candidates={candidates}
+                      isLoading={areRailPanelsLoading}
+                      onAcceptCandidate={handleAcceptCandidate}
+                      onDismissCandidate={handleDismissCandidate}
+                    />
+                  </PanelErrorBoundary>
+                </div>
+                <div id="activity">
+                  <PanelErrorBoundary
+                    retryLabel={messages.common.retryPanel}
+                    title={messages.dashboard.panels.audit.title}
+                    description={messages.common.genericPanelErrorDescription}
+                  >
+                    <AuditLogPanel
+                      entries={auditLog}
+                      highlightedEntryId={highlightedAuditEntryId}
+                      isLoading={areRailPanelsLoading}
+                    />
+                  </PanelErrorBoundary>
+                </div>
+              </aside>
+            </div>
           </div>
         </div>
       </div>
 
       <RemoveLinkDialog
-        open={removeDialog.open}
-        onOpenChange={(open) => setRemoveDialog({ ...removeDialog, open })}
-        onConfirm={confirmRemoveLink}
         linkInfo={removeDialog.linkInfo}
+        onConfirm={confirmRemoveLink}
+        onOpenChange={(open) => setRemoveDialog({ ...removeDialog, open })}
+        open={removeDialog.open}
       />
 
       <KeyboardShortcutsHint />

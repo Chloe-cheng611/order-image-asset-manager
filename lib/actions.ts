@@ -1,19 +1,369 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import { getIntlLocale } from "@/lib/i18n"
+import { getRequestLocale } from "@/lib/i18n/server"
 import { revalidatePath } from "next/cache"
-import type { Link, Candidate, ImageAsset, Order, AuditLogEntry } from "./types"
+import type {
+  ActionResult,
+  ActivityLogData,
+  AssetReview,
+  AssetReviewJudgment,
+  AssetStudioData,
+  AuditLogEntry,
+  Candidate,
+  CandidateStatus,
+  ImageAsset,
+  JsonValue,
+  Link,
+  Order,
+  OrderListData,
+  OrderListRow,
+  RejectionReason,
+  RelationEdge,
+  RelationMapData,
+  RelationNode,
+  ReviewQueueData,
+  WorkbenchData,
+} from "./types"
 
-// Helper to get storage URL
-function getStorageUrl(path: string) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-  return `${supabaseUrl}/storage/v1/object/public/image-assets/${path}`
+type RelatedOrderRow = { id: string; order_no: string; title: string }
+type OrderStatus = "active" | "pending" | "completed"
+type LinkType = Link["linkType"] & ("same" | "relations" | "references")
+type OrderRow = {
+  id: string
+  order_no: string | null
+  title: string | null
+  status: string | null
+  review_status?: string | null
+  asset_status: string | null
+  assignee_id?: string | null
+  reviewer_id?: string | null
+  priority?: string | null
+  brand?: string | null
+  season?: string | null
+  category?: string | null
+  channel?: string | null
+  due_at?: string | null
+  reviewed_by?: string | null
+  reviewed_at?: string | null
+  metadata?: JsonValue | null
+  created_at: string | null
+  updated_at: string | null
+}
+type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
+type ImageAssetRow = {
+  id: string
+  storage_path: string
+  filename: string
+  asset_role: string | null
+  review_status: string | null
+  is_hero: boolean | null
+  tags: string[] | null
+  note: string | null
+  uploaded_at: string
+  uploaded_by?: string | null
+  reviewed_by?: string | null
+  reviewed_at?: string | null
+  file_size_bytes?: number | null
+  mime_type?: string | null
+  width?: number | null
+  height?: number | null
+  metadata?: JsonValue | null
+  latest_review?: JsonValue | null
+}
+type AuditLogRow = {
+  id: string
+  action: string | null
+  entry_type: string | null
+  target_order_no: string | null
+  column_name?: string | null
+  details?: string | null
+  created_at: string | null
+  actor_user_id?: string | null
+  actor_name?: string | null
+  event_name?: string | null
+  entity_type?: string | null
+  entity_id?: string | null
+  before?: JsonValue | null
+  after?: JsonValue | null
+  metadata?: JsonValue | null
+}
+type AssetWorkflowRpcRow = {
+  asset_id: string
+  order_id: string
+  order_no: string
+  audit_log_id: string
+  asset_status: string
+  audit_details: string
+}
+type AssetWorkflowActionResult = {
+  success: boolean
+  error?: string
+  asset?: ImageAsset
+  assetStatus?: Order["assetStatus"]
+  auditLogEntry?: AuditLogEntry
+}
+type ReviewDecision = Extract<ImageAsset["reviewStatus"], "approved" | "rejected" | "needs_update">
+type CandidateDecision = Exclude<CandidateStatus, "pending">
+
+const assetRoles = ["hero", "detail", "lifestyle", "reference"] as const
+const assetReviewStatuses = ["pending", "approved", "rejected", "needs_update"] as const
+const assetStatuses = ["missing", "partial", "ready"] as const
+const orderReviewStatuses = ["new", "in_review", "reviewed", "blocked"] as const
+const orderPriorities = ["low", "normal", "high", "urgent"] as const
+const orderStatuses = ["active", "pending", "completed"] as const
+const candidateConfidenceLevels = ["high", "medium", "low"] as const
+const candidateStatuses = ["pending", "accepted", "rejected", "dismissed"] as const
+const linkTypes = ["same", "relations", "references"] as const
+const auditActions = ["added", "removed", "updated"] as const
+const auditEntryTypes = ["link", "tag", "candidate", "asset", "order", "review"] as const
+
+function safeText(value: string | null | undefined, fallback = "") {
+  return typeof value === "string" && value.trim().length > 0 ? value : fallback
+}
+
+function normalizeTags(tags: string[] | null | undefined) {
+  if (!Array.isArray(tags)) return []
+
+  return tags
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .slice(0, 12)
+}
+
+function normalizeAssetRole(value: string | null | undefined): ImageAsset["assetRole"] {
+  return assetRoles.includes(value as ImageAsset["assetRole"]) ? (value as ImageAsset["assetRole"]) : "reference"
+}
+
+function normalizeAssetReviewStatus(value: string | null | undefined): ImageAsset["reviewStatus"] {
+  return assetReviewStatuses.includes(value as ImageAsset["reviewStatus"])
+    ? (value as ImageAsset["reviewStatus"])
+    : "pending"
+}
+
+function normalizeAssetStatus(value: string | null | undefined): Order["assetStatus"] {
+  return assetStatuses.includes(value as Order["assetStatus"]) ? (value as Order["assetStatus"]) : "partial"
+}
+
+function normalizeOrderReviewStatus(value: string | null | undefined): NonNullable<Order["reviewStatus"]> {
+  return orderReviewStatuses.includes(value as NonNullable<Order["reviewStatus"]>)
+    ? (value as NonNullable<Order["reviewStatus"]>)
+    : "new"
+}
+
+function normalizeOrderPriority(value: string | null | undefined): NonNullable<Order["priority"]> {
+  return orderPriorities.includes(value as NonNullable<Order["priority"]>)
+    ? (value as NonNullable<Order["priority"]>)
+    : "normal"
+}
+
+function normalizeOrderStatus(value: string | null | undefined): OrderStatus {
+  const normalized = value?.toLowerCase()
+  return orderStatuses.includes(normalized as OrderStatus) ? (normalized as OrderStatus) : "active"
+}
+
+function normalizeCandidateConfidence(value: string | null | undefined): Candidate["confidence"] {
+  return candidateConfidenceLevels.includes(value as Candidate["confidence"]) ? (value as Candidate["confidence"]) : "low"
+}
+
+function normalizeCandidateStatus(value: string | null | undefined): CandidateStatus {
+  return candidateStatuses.includes(value as CandidateStatus) ? (value as CandidateStatus) : "pending"
+}
+
+function normalizeLinkType(value: string | null | undefined): LinkType {
+  return linkTypes.includes(value as LinkType) ? (value as LinkType) : "references"
+}
+
+function normalizeAuditAction(value: string | null | undefined): AuditLogEntry["action"] {
+  return auditActions.includes(value as AuditLogEntry["action"]) ? (value as AuditLogEntry["action"]) : "updated"
+}
+
+function normalizeAuditEntryType(value: string | null | undefined): AuditLogEntry["type"] {
+  return auditEntryTypes.includes(value as AuditLogEntry["type"]) ? (value as AuditLogEntry["type"]) : "order"
+}
+
+function formatDate(value: string | null | undefined, intlLocale: string) {
+  const date = value ? new Date(value) : new Date()
+
+  if (Number.isNaN(date.getTime())) {
+    return ""
+  }
+
+  return date.toLocaleDateString(intlLocale, { month: "short", day: "numeric", year: "numeric" })
+}
+
+function formatOrder(row: OrderRow, fallbackOrderNo: string, intlLocale: string): Order {
+  return {
+    id: row.id,
+    orderNo: safeText(row.order_no, fallbackOrderNo),
+    title: safeText(row.title, "Untitled order"),
+    status: normalizeOrderStatus(row.status),
+    reviewStatus: normalizeOrderReviewStatus(row.review_status),
+    assetStatus: normalizeAssetStatus(row.asset_status),
+    createdDate: formatDate(row.created_at, intlLocale),
+    updatedDate: formatDate(row.updated_at, intlLocale),
+    createdAt: row.created_at ?? undefined,
+    updatedAt: row.updated_at ?? undefined,
+    assigneeId: row.assignee_id ?? null,
+    reviewerId: row.reviewer_id ?? null,
+    priority: normalizeOrderPriority(row.priority),
+    brand: row.brand ?? null,
+    season: row.season ?? null,
+    category: row.category ?? null,
+    channel: row.channel ?? null,
+    dueAt: row.due_at ?? null,
+    reviewedBy: row.reviewed_by ?? null,
+    reviewedAt: row.reviewed_at ?? null,
+    metadata: row.metadata ?? undefined,
+  }
+}
+
+async function createSignedStorageUrl(supabase: SupabaseServerClient, path: string) {
+  if (!path) {
+    return ""
+  }
+
+  const { data, error } = await supabase.storage.from("image-assets").createSignedUrl(path, 60 * 10)
+
+  if (error || !data?.signedUrl) {
+    return ""
+  }
+
+  return data.signedUrl
+}
+
+async function calculateAssetStatus(
+  supabase: SupabaseServerClient,
+  orderId: string,
+): Promise<Order["assetStatus"]> {
+  const { data, error } = await supabase
+    .from("image_assets")
+    .select("id, is_hero, review_status")
+    .eq("order_id", orderId)
+    .is("deleted_at", null)
+
+  if (error || !data || data.length === 0) {
+    return "missing"
+  }
+
+  const hasApprovedHero = data.some((asset) => asset.is_hero && asset.review_status === "approved")
+  const hasBlockedAsset = data.some((asset) => ["rejected", "needs_update"].includes(asset.review_status))
+  return hasApprovedHero && !hasBlockedAsset ? "ready" : "partial"
+}
+
+function formatImageAsset(row: ImageAssetRow, url: string, intlLocale: string): ImageAsset {
+  const latestReview = formatAssetReview(row.latest_review)
+
+  return {
+    id: row.id,
+    url,
+    storagePath: row.storage_path || "",
+    filename: safeText(row.filename, "Untitled asset"),
+    assetRole: normalizeAssetRole(row.asset_role),
+    reviewStatus: normalizeAssetReviewStatus(row.review_status),
+    isHero: Boolean(row.is_hero),
+    tags: normalizeTags(row.tags),
+    note: row.note || "",
+    uploadDate: formatDate(row.uploaded_at, intlLocale),
+    uploadedAt: row.uploaded_at,
+    uploadedBy: row.uploaded_by ?? null,
+    reviewedBy: row.reviewed_by ?? null,
+    reviewedAt: row.reviewed_at ?? null,
+    fileSizeBytes: row.file_size_bytes ?? null,
+    mimeType: row.mime_type ?? null,
+    width: row.width ?? null,
+    height: row.height ?? null,
+    metadata: row.metadata ?? undefined,
+    latestReview,
+  }
+}
+
+function formatAssetReview(value: JsonValue | null | undefined): AssetReview | null {
+  if (!value || Array.isArray(value) || typeof value !== "object") {
+    return null
+  }
+
+  const row = value as Record<string, JsonValue | undefined>
+  const judgment = typeof row.judgment === "string" ? row.judgment : "on_hold"
+
+  if (!["approved", "needs_update", "rejected", "on_hold"].includes(judgment)) {
+    return null
+  }
+
+  return {
+    id: typeof row.id === "string" ? row.id : "",
+    assetId: typeof row.asset_id === "string" ? row.asset_id : "",
+    orderId: typeof row.order_id === "string" ? row.order_id : "",
+    reviewerId: typeof row.reviewer_id === "string" ? row.reviewer_id : null,
+    judgment: judgment as AssetReview["judgment"],
+    reasonId: typeof row.reason_id === "string" ? row.reason_id : null,
+    reasonText: typeof row.reason_text === "string" ? row.reason_text : null,
+    commentText: typeof row.comment_text === "string" ? row.comment_text : null,
+    assetSnapshot: row.asset_snapshot,
+    createdAt: typeof row.created_at === "string" ? row.created_at : "",
+  }
+}
+
+function formatAuditLogEntry(row: AuditLogRow, intlLocale: string): AuditLogEntry {
+  const createdAt = row.created_at ?? new Date().toISOString()
+
+  return {
+    id: row.id,
+    action: normalizeAuditAction(row.action),
+    type: normalizeAuditEntryType(row.entry_type),
+    targetOrderNo: safeText(row.target_order_no, "Unknown target"),
+    column: row.column_name ? normalizeLinkType(row.column_name) : undefined,
+    timestamp: formatTimestamp(new Date(createdAt), intlLocale),
+    details: row.details || undefined,
+    createdAt,
+    actorUserId: row.actor_user_id ?? null,
+    actorName: row.actor_name ?? null,
+    eventName: row.event_name ?? null,
+    entityType: row.entity_type ?? null,
+    entityId: row.entity_id ?? null,
+    before: row.before ?? undefined,
+    after: row.after ?? undefined,
+    metadata: row.metadata ?? undefined,
+  }
+}
+
+async function getImageAssetForClient(
+  supabase: SupabaseServerClient,
+  assetId: string,
+  intlLocale: string,
+): Promise<ImageAsset | null> {
+  const { data, error } = await supabase
+    .from("image_assets")
+    .select("id, storage_path, filename, asset_role, review_status, is_hero, tags, note, uploaded_at, uploaded_by, reviewed_by, reviewed_at, file_size_bytes, mime_type, width, height, metadata")
+    .eq("id", assetId)
+    .is("deleted_at", null)
+    .single()
+
+  if (error || !data) return null
+
+  return formatImageAsset(
+    data as ImageAssetRow,
+    await createSignedStorageUrl(supabase, data.storage_path),
+    intlLocale,
+  )
+}
+
+function unwrapRelatedOrder(value: RelatedOrderRow | RelatedOrderRow[] | null): RelatedOrderRow | null {
+  if (!value) return null
+  return Array.isArray(value) ? value[0] ?? null : value
+}
+
+async function getFormattingLocale() {
+  const locale = await getRequestLocale()
+  return getIntlLocale(locale)
 }
 
 // ============ ORDER QUERIES ============
 
 export async function getOrderByOrderNo(orderNo: string): Promise<Order | null> {
   const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
   
   const { data, error } = await supabase
     .from("orders")
@@ -22,15 +372,8 @@ export async function getOrderByOrderNo(orderNo: string): Promise<Order | null> 
     .single()
   
   if (error || !data) return null
-  
-  return {
-    id: data.id,
-    orderNo: data.order_no,
-    title: data.title,
-    status: data.status,
-    createdDate: new Date(data.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-    updatedDate: new Date(data.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-  }
+
+  return formatOrder(data as OrderRow, orderNo, intlLocale)
 }
 
 export async function getAllOrders(): Promise<{ id: string; orderNo: string; title: string }[]> {
@@ -45,8 +388,8 @@ export async function getAllOrders(): Promise<{ id: string; orderNo: string; tit
   
   return data.map((order) => ({
     id: order.id,
-    orderNo: order.order_no,
-    title: order.title,
+    orderNo: safeText(order.order_no, order.id),
+    title: safeText(order.title, "Untitled order"),
   }))
 }
 
@@ -65,13 +408,24 @@ export async function getLinksForOrder(orderId: string): Promise<{
       id,
       link_type,
       group_name,
+      source_order_id,
+      target_order_id,
+      source,
+      confidence,
+      note,
+      source_order:orders!order_links_source_order_id_fkey (
+        id,
+        order_no,
+        title
+      ),
       target_order:orders!order_links_target_order_id_fkey (
         id,
         order_no,
         title
       )
     `)
-    .eq("source_order_id", orderId)
+    .or(`source_order_id.eq.${orderId},target_order_id.eq.${orderId}`)
+    .is("deleted_at", null)
   
   if (error || !links) {
     return { sameLinks: [], relationLinks: [], referenceLinks: [] }
@@ -82,21 +436,30 @@ export async function getLinksForOrder(orderId: string): Promise<{
   const referenceLinks: Link[] = []
   
   for (const link of links) {
-    const targetOrder = link.target_order as { id: string; order_no: string; title: string } | null
-    if (!targetOrder) continue
+    const linkType = normalizeLinkType(link.link_type)
+    if (linkType === "references" && link.source_order_id !== orderId) continue
+
+    const sourceOrder = unwrapRelatedOrder(link.source_order as RelatedOrderRow | RelatedOrderRow[] | null)
+    const targetOrder = unwrapRelatedOrder(link.target_order as RelatedOrderRow | RelatedOrderRow[] | null)
+    const relatedOrder = link.source_order_id === orderId ? targetOrder : sourceOrder
+    if (!relatedOrder) continue
     
     const linkData: Link = {
       id: link.id,
-      orderNo: targetOrder.order_no,
-      title: targetOrder.title,
+      orderNo: safeText(relatedOrder.order_no, relatedOrder.id),
+      title: safeText(relatedOrder.title, "Untitled order"),
       group: link.group_name || undefined,
+      linkType,
+      source: link.source as Link["source"],
+      confidence: link.confidence ?? null,
+      note: link.note ?? null,
     }
-    
-    if (link.link_type === "same") {
+
+    if (linkType === "same") {
       sameLinks.push(linkData)
-    } else if (link.link_type === "relations") {
+    } else if (linkType === "relations") {
       relationLinks.push(linkData)
-    } else if (link.link_type === "references") {
+    } else {
       referenceLinks.push(linkData)
     }
   }
@@ -144,6 +507,7 @@ export async function addLink(
       target_order_id: targetOrder.id,
       link_type: linkType,
       group_name: groupName || null,
+      source: "manual",
     })
     .select("id")
     .single()
@@ -158,8 +522,8 @@ export async function addLink(
     success: true,
     link: {
       id: newLink.id,
-      orderNo: targetOrder.order_no,
-      title: targetOrder.title,
+      orderNo: safeText(targetOrder.order_no, targetOrder.id),
+      title: safeText(targetOrder.title, "Untitled order"),
       group: groupName,
     },
   }
@@ -170,7 +534,7 @@ export async function removeLink(linkId: string): Promise<{ success: boolean; er
   
   const { error } = await supabase
     .from("order_links")
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .eq("id", linkId)
   
   if (error) {
@@ -190,43 +554,62 @@ export async function getCandidatesForOrder(orderId: string): Promise<Candidate[
     .from("candidates")
     .select(`
       id,
+      source_order_id,
+      target_order_id,
       reason,
       confidence,
       suggested_column,
+      status,
+      resolved_at,
+      source_order:orders!candidates_source_order_id_fkey (
+        id,
+        order_no,
+        title
+      ),
       target_order:orders!candidates_target_order_id_fkey (
         id,
         order_no,
         title
       )
     `)
-    .eq("source_order_id", orderId)
+    .or(`source_order_id.eq.${orderId},target_order_id.eq.${orderId}`)
+    .eq("status", "pending")
   
   if (error || !data) return []
   
   return data.map((c) => {
-    const targetOrder = c.target_order as { id: string; order_no: string; title: string } | null
+    const sourceOrder = unwrapRelatedOrder(c.source_order as RelatedOrderRow | RelatedOrderRow[] | null)
+    const targetOrder = unwrapRelatedOrder(c.target_order as RelatedOrderRow | RelatedOrderRow[] | null)
+    const relatedOrder = c.source_order_id === orderId ? targetOrder : sourceOrder
+
     return {
       id: c.id,
-      orderNo: targetOrder?.order_no || "",
-      title: targetOrder?.title || "",
-      reason: c.reason,
-      confidence: c.confidence as "high" | "medium" | "low",
-      suggestedColumn: c.suggested_column as "same" | "relations" | "references",
+      sourceOrderId: c.source_order_id,
+      targetOrderId: c.target_order_id,
+      orderNo: safeText(relatedOrder?.order_no, relatedOrder?.id ?? ""),
+      title: safeText(relatedOrder?.title, "Untitled order"),
+      reason: safeText(c.reason, "Suggested by related order activity"),
+      confidence: normalizeCandidateConfidence(c.confidence),
+      suggestedColumn: normalizeLinkType(c.suggested_column),
+      status: normalizeCandidateStatus(c.status),
+      resolvedAt: c.resolved_at ?? null,
     }
   })
 }
 
 export async function acceptCandidate(
   candidateId: string,
-  sourceOrderId: string
+  _sourceOrderId: string
 ): Promise<{ success: boolean; error?: string; link?: Link }> {
+  void _sourceOrderId
+
   const supabase = await createClient()
-  
-  // Get candidate details
+
   const { data: candidate, error: candError } = await supabase
     .from("candidates")
     .select(`
       id,
+      source_order_id,
       suggested_column,
       target_order_id,
       target_order:orders!candidates_target_order_id_fkey (
@@ -236,75 +619,77 @@ export async function acceptCandidate(
       )
     `)
     .eq("id", candidateId)
+    .eq("status", "pending")
     .single()
   
   if (candError || !candidate) {
     return { success: false, error: "Candidate not found" }
   }
   
-  const targetOrder = candidate.target_order as { id: string; order_no: string; title: string } | null
+  const targetOrder = unwrapRelatedOrder(candidate.target_order as RelatedOrderRow | RelatedOrderRow[] | null)
   if (!targetOrder) {
     return { success: false, error: "Target order not found" }
   }
-  
-  // Check if link already exists
-  const { data: existing } = await supabase
-    .from("order_links")
-    .select("id")
-    .eq("source_order_id", sourceOrderId)
-    .eq("target_order_id", candidate.target_order_id)
-    .eq("link_type", candidate.suggested_column)
-    .single()
-  
-  if (existing) {
-    // Remove the candidate since link exists
-    await supabase.from("candidates").delete().eq("id", candidateId)
-    return { success: false, error: `${targetOrder.order_no} is already in the ${candidate.suggested_column.toUpperCase()} column.` }
+
+  const result = await resolveCandidate(candidateId, "accepted")
+
+  if (!result.success) {
+    return { success: false, error: result.error }
   }
-  
-  // Create the link
-  const { data: newLink, error: insertError } = await supabase
-    .from("order_links")
-    .insert({
-      source_order_id: sourceOrderId,
-      target_order_id: candidate.target_order_id,
-      link_type: candidate.suggested_column,
-    })
-    .select("id")
-    .single()
-  
-  if (insertError || !newLink) {
-    return { success: false, error: "Failed to create link" }
-  }
-  
-  // Remove the candidate
-  await supabase.from("candidates").delete().eq("id", candidateId)
-  
+
   revalidatePath("/")
   
   return {
     success: true,
     link: {
-      id: newLink.id,
-      orderNo: targetOrder.order_no,
-      title: targetOrder.title,
+      id: result.data.linkId ?? candidate.id,
+      orderNo: safeText(targetOrder.order_no, targetOrder.id),
+      title: safeText(targetOrder.title, "Untitled order"),
+      linkType: normalizeLinkType(candidate.suggested_column),
+      source: "candidate",
+    },
+  }
+}
+
+export async function resolveCandidate(
+  candidateId: string,
+  status: CandidateDecision,
+): Promise<ActionResult<{ status: CandidateDecision; linkId: string | null }>> {
+  const supabase = await createClient()
+  const normalizedStatus = normalizeCandidateStatus(status)
+
+  if (normalizedStatus === "pending") {
+    return { success: false, error: "Invalid candidate status", code: "invalid_status" }
+  }
+
+  const { data, error } = await supabase.rpc("resolve_candidate", {
+    p_candidate_id: candidateId,
+    p_status: normalizedStatus,
+  })
+
+  if (error) {
+    return { success: false, error: error.message, code: error.code }
+  }
+
+  const payload = (data ?? {}) as { status?: string; link_id?: string | null }
+  revalidatePath("/")
+
+  return {
+    success: true,
+    data: {
+      status: normalizeCandidateStatus(payload.status) as CandidateDecision,
+      linkId: payload.link_id ?? null,
     },
   }
 }
 
 export async function removeCandidate(candidateId: string): Promise<{ success: boolean; error?: string }> {
-  const supabase = await createClient()
-  
-  const { error } = await supabase
-    .from("candidates")
-    .delete()
-    .eq("id", candidateId)
-  
-  if (error) {
-    return { success: false, error: "Failed to remove candidate" }
+  const result = await resolveCandidate(candidateId, "dismissed")
+
+  if (!result.success) {
+    return { success: false, error: result.error }
   }
-  
-  revalidatePath("/")
+
   return { success: true }
 }
 
@@ -312,23 +697,26 @@ export async function removeCandidate(candidateId: string): Promise<{ success: b
 
 export async function getImageAssetsForOrder(orderId: string): Promise<ImageAsset[]> {
   const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
   
   const { data, error } = await supabase
-    .from("image_assets")
+    .from("v_image_assets_with_latest_review")
     .select("*")
     .eq("order_id", orderId)
+    .is("deleted_at", null)
     .order("uploaded_at", { ascending: false })
   
   if (error || !data) return []
   
-  return data.map((img) => ({
-    id: img.id,
-    url: getStorageUrl(img.storage_path),
-    filename: img.filename,
-    tags: img.tags || [],
-    note: img.note || "",
-    uploadDate: new Date(img.uploaded_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-  }))
+  return Promise.all(
+    data.map(async (img) =>
+      formatImageAsset(
+        img as ImageAssetRow,
+        await createSignedStorageUrl(supabase, img.storage_path),
+        intlLocale,
+      ),
+    ),
+  )
 }
 
 export async function uploadImageAsset(
@@ -338,6 +726,8 @@ export async function uploadImageAsset(
   note: string = ""
 ): Promise<{ success: boolean; error?: string; asset?: ImageAsset }> {
   const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
+  const { data: userData } = await supabase.auth.getUser()
   
   const filename = file.name
   const storagePath = `${orderId}/${Date.now()}-${filename}`
@@ -360,6 +750,7 @@ export async function uploadImageAsset(
       filename,
       tags,
       note,
+      uploaded_by: userData.user?.id ?? null,
     })
     .select()
     .single()
@@ -374,13 +765,271 @@ export async function uploadImageAsset(
   
   return {
     success: true,
-    asset: {
-      id: asset.id,
-      url: getStorageUrl(asset.storage_path),
-      filename: asset.filename,
-      tags: asset.tags || [],
-      note: asset.note || "",
-      uploadDate: new Date(asset.uploaded_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+    asset: formatImageAsset(
+      asset as ImageAssetRow,
+      await createSignedStorageUrl(supabase, asset.storage_path),
+      intlLocale,
+    ),
+  }
+}
+
+export async function updateImageAssetMeta(
+  assetId: string,
+  input: {
+    assetRole: ImageAsset["assetRole"]
+    note: string
+    tags: string[]
+  },
+): Promise<{
+  success: boolean
+  error?: string
+  asset?: ImageAsset
+  assetStatus?: Order["assetStatus"]
+  auditLogEntry?: AuditLogEntry
+}> {
+  const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser()
+
+  if (userError || !user) {
+    return { success: false, error: "Authentication required" }
+  }
+
+  const normalizedInput = {
+    assetRole: normalizeAssetRole(input.assetRole),
+    note: (input.note || "").trim().slice(0, 500),
+    tags: normalizeTags(input.tags),
+  }
+
+  const { data: currentAsset, error: currentAssetError } = await supabase
+    .from("image_assets")
+    .select("id, order_id, storage_path, filename, asset_role, review_status, is_hero, tags, note, uploaded_at, uploaded_by, reviewed_by, reviewed_at, file_size_bytes, mime_type, width, height, metadata")
+    .eq("id", assetId)
+    .is("deleted_at", null)
+    .single()
+
+  if (currentAssetError || !currentAsset) {
+    return { success: false, error: "Asset not found" }
+  }
+
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id, order_no")
+    .eq("id", currentAsset.order_id)
+    .single()
+
+  if (orderError || !order) {
+    return { success: false, error: "Order not found" }
+  }
+
+  const previousAsset = currentAsset as ImageAssetRow & { order_id: string }
+  if (previousAsset.is_hero) {
+    normalizedInput.assetRole = "hero"
+  }
+
+  const previousTags = normalizeTags(previousAsset.tags)
+  const previousRole = normalizeAssetRole(previousAsset.asset_role)
+  const previousNote = previousAsset.note || ""
+  const changedFields = [
+    previousRole !== normalizedInput.assetRole ? "asset_role" : null,
+    previousNote !== normalizedInput.note ? "note" : null,
+    previousTags.join("\u0000") !== normalizedInput.tags.join("\u0000") ? "tags" : null,
+  ].filter((field): field is string => Boolean(field))
+
+  const { data: updatedAsset, error: updateError } = await supabase
+    .from("image_assets")
+    .update({
+      asset_role: normalizedInput.assetRole,
+      note: normalizedInput.note,
+      tags: normalizedInput.tags,
+    })
+    .eq("id", assetId)
+    .select("id, storage_path, filename, asset_role, review_status, is_hero, tags, note, uploaded_at, uploaded_by, reviewed_by, reviewed_at, file_size_bytes, mime_type, width, height, metadata")
+    .single()
+
+  if (updateError || !updatedAsset) {
+    return { success: false, error: updateError?.message || "Failed to update asset metadata" }
+  }
+
+  const rollbackAssetMeta = async () => {
+    await supabase
+      .from("image_assets")
+      .update({
+        asset_role: previousRole,
+        note: previousNote,
+        tags: previousTags,
+      })
+      .eq("id", assetId)
+  }
+
+  const assetStatus = await calculateAssetStatus(supabase, previousAsset.order_id)
+  const { error: statusError } = await supabase
+    .from("orders")
+    .update({ asset_status: assetStatus })
+    .eq("id", previousAsset.order_id)
+
+  if (statusError) {
+    await rollbackAssetMeta()
+    return { success: false, error: statusError.message }
+  }
+
+  const details = changedFields.length
+    ? `Updated asset metadata: ${changedFields.join(", ")}`
+    : "Saved asset metadata"
+  const { data: auditLog, error: auditError } = await supabase
+    .from("audit_logs")
+    .insert({
+      order_id: previousAsset.order_id,
+      action: "updated",
+      entry_type: "asset",
+      target_order_no: order.order_no,
+      details,
+      actor_user_id: user.id,
+      event_name: "asset.updated",
+      entity_type: "image_asset",
+      entity_id: assetId,
+      metadata: {
+        filename: updatedAsset.filename,
+        changed_fields: changedFields,
+        asset_role: normalizedInput.assetRole,
+        tags: normalizedInput.tags,
+      },
+      before: {
+        asset_role: previousRole,
+        note: previousNote,
+        tags: previousTags,
+      },
+      after: {
+        asset_role: normalizedInput.assetRole,
+        note: normalizedInput.note,
+        tags: normalizedInput.tags,
+      },
+    })
+    .select("id")
+    .single()
+
+  if (auditError || !auditLog) {
+    await rollbackAssetMeta()
+    return { success: false, error: auditError?.message || "Failed to write audit log" }
+  }
+
+  revalidatePath("/")
+
+  return {
+    success: true,
+    asset: formatImageAsset(
+      updatedAsset as ImageAssetRow,
+      await createSignedStorageUrl(supabase, updatedAsset.storage_path),
+      intlLocale,
+    ),
+    assetStatus,
+    auditLogEntry: {
+      id: auditLog.id,
+      action: "updated",
+      type: "asset",
+      targetOrderNo: order.order_no,
+      timestamp: "Just now",
+      details,
+    },
+  }
+}
+
+export async function setHeroImage(assetId: string): Promise<AssetWorkflowActionResult> {
+  const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser()
+
+  if (userError || !user) {
+    return { success: false, error: "Authentication required" }
+  }
+
+  const { data: rpcData, error: rpcError } = await supabase.rpc("set_hero_image", {
+    p_asset_id: assetId,
+  }).single()
+
+  if (rpcError || !rpcData) {
+    return { success: false, error: rpcError?.message || "Failed to set hero image" }
+  }
+
+  const workflow = rpcData as AssetWorkflowRpcRow
+  const asset = await getImageAssetForClient(supabase, workflow.asset_id, intlLocale)
+
+  if (!asset) {
+    return { success: false, error: "Hero image was updated, but the refreshed asset could not be loaded" }
+  }
+
+  revalidatePath("/")
+
+  return {
+    success: true,
+    asset,
+    assetStatus: normalizeAssetStatus(workflow.asset_status),
+    auditLogEntry: {
+      id: workflow.audit_log_id,
+      action: "updated",
+      type: "asset",
+      targetOrderNo: workflow.order_no,
+      timestamp: "Just now",
+      details: workflow.audit_details,
+    },
+  }
+}
+
+export async function reviewImageAsset(
+  assetId: string,
+  reviewStatus: ReviewDecision,
+): Promise<AssetWorkflowActionResult> {
+  const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser()
+
+  if (userError || !user) {
+    return { success: false, error: "Authentication required" }
+  }
+
+  const normalizedReviewStatus = normalizeAssetReviewStatus(reviewStatus)
+  if (normalizedReviewStatus === "pending") {
+    return { success: false, error: "Invalid review status" }
+  }
+
+  const { data: rpcData, error: rpcError } = await supabase.rpc("review_image_asset", {
+    p_asset_id: assetId,
+    p_status: normalizedReviewStatus,
+  }).single()
+
+  if (rpcError || !rpcData) {
+    return { success: false, error: rpcError?.message || "Failed to review image asset" }
+  }
+
+  const workflow = rpcData as AssetWorkflowRpcRow
+  const asset = await getImageAssetForClient(supabase, workflow.asset_id, intlLocale)
+
+  if (!asset) {
+    return { success: false, error: "Asset review was saved, but the refreshed asset could not be loaded" }
+  }
+
+  revalidatePath("/")
+
+  return {
+    success: true,
+    asset,
+    assetStatus: normalizeAssetStatus(workflow.asset_status),
+    auditLogEntry: {
+      id: workflow.audit_log_id,
+      action: "updated",
+      type: "asset",
+      targetOrderNo: workflow.order_no,
+      timestamp: "Just now",
+      details: workflow.audit_details,
     },
   }
 }
@@ -389,9 +1038,10 @@ export async function uploadImageAsset(
 
 export async function getAuditLogForOrder(orderId: string): Promise<AuditLogEntry[]> {
   const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
   
   const { data, error } = await supabase
-    .from("audit_logs")
+    .from("v_audit_logs_enriched")
     .select("*")
     .eq("order_id", orderId)
     .order("created_at", { ascending: false })
@@ -399,21 +1049,13 @@ export async function getAuditLogForOrder(orderId: string): Promise<AuditLogEntr
   
   if (error || !data) return []
   
-  return data.map((entry) => ({
-    id: entry.id,
-    action: entry.action as "added" | "removed" | "updated",
-    type: entry.entry_type as "link" | "tag" | "candidate",
-    targetOrderNo: entry.target_order_no,
-    column: entry.column_name as "same" | "relations" | "references" | undefined,
-    timestamp: formatTimestamp(new Date(entry.created_at)),
-    details: entry.details || undefined,
-  }))
+  return data.map((entry) => formatAuditLogEntry(entry as AuditLogRow, intlLocale))
 }
 
 export async function addAuditLogEntry(
   orderId: string,
   action: "added" | "removed" | "updated",
-  entryType: "link" | "tag" | "candidate",
+  entryType: AuditLogEntry["type"],
   targetOrderNo: string,
   columnName?: "same" | "relations" | "references",
   details?: string
@@ -440,20 +1082,445 @@ export async function addAuditLogEntry(
 }
 
 // Helper function to format timestamps
-function formatTimestamp(date: Date): string {
+function formatTimestamp(date: Date, intlLocale: string): string {
   const now = new Date()
   const diffMs = now.getTime() - date.getTime()
   const diffMins = Math.floor(diffMs / 60000)
   const diffHours = Math.floor(diffMs / 3600000)
   const diffDays = Math.floor(diffMs / 86400000)
+  const rtf = new Intl.RelativeTimeFormat(intlLocale, { numeric: "auto" })
   
-  if (diffMins < 1) return "Just now"
-  if (diffMins < 60) return `${diffMins} minute${diffMins === 1 ? "" : "s"} ago`
-  if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`
-  if (diffDays === 1) return "Yesterday"
-  if (diffDays < 7) return `${diffDays} days ago`
+  if (diffMins < 1) return rtf.format(0, "second")
+  if (diffMins < 60) return rtf.format(-diffMins, "minute")
+  if (diffHours < 24) return rtf.format(-diffHours, "hour")
+  if (diffDays < 7) return rtf.format(-diffDays, "day")
   
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+  return date.toLocaleDateString(intlLocale, { month: "short", day: "numeric", year: "numeric" })
+}
+
+function summarizeAssets(assets: ImageAsset[], assetStatus: Order["assetStatus"]): AssetStudioData["stats"] {
+  return {
+    total: assets.length,
+    heroCount: assets.filter((asset) => asset.isHero).length,
+    pending: assets.filter((asset) => asset.reviewStatus === "pending").length,
+    approved: assets.filter((asset) => asset.reviewStatus === "approved").length,
+    needsUpdate: assets.filter((asset) => asset.reviewStatus === "needs_update").length,
+    rejected: assets.filter((asset) => asset.reviewStatus === "rejected").length,
+    assetStatus,
+  }
+}
+
+function formatOrderListRow(row: OrderRow & Record<string, unknown>, intlLocale: string): OrderListRow {
+  const order = formatOrder(row, safeText(row.order_no, row.id), intlLocale)
+
+  return {
+    ...order,
+    totalAssets: Number(row.total_assets ?? 0),
+    pendingAssets: Number(row.pending_assets ?? 0),
+    approvedAssets: Number(row.approved_assets ?? 0),
+    needsUpdateAssets: Number(row.needs_update_assets ?? 0),
+    rejectedAssets: Number(row.rejected_assets ?? 0),
+    hasHeroImage: Boolean(row.has_hero_image),
+    totalLinks: Number(row.total_links ?? 0),
+    pendingCandidates: Number(row.pending_candidates ?? 0),
+    latestActivityAt: typeof row.latest_activity_at === "string" ? row.latest_activity_at : null,
+  }
+}
+
+function formatRejectionReason(row: Record<string, unknown>): RejectionReason {
+  const severity = typeof row.severity === "string" && ["minor", "major", "blocker"].includes(row.severity)
+    ? row.severity
+    : "major"
+
+  return {
+    id: String(row.id ?? ""),
+    code: String(row.code ?? ""),
+    labelJa: String(row.label_ja ?? row.code ?? ""),
+    labelEn: String(row.label_en ?? row.code ?? ""),
+    descriptionJa: typeof row.description_ja === "string" ? row.description_ja : null,
+    descriptionEn: typeof row.description_en === "string" ? row.description_en : null,
+    severity: severity as RejectionReason["severity"],
+    displayOrder: Number(row.display_order ?? 0),
+  }
+}
+
+// ============ V2 READ MODELS ============
+
+export async function getOrderListData(input: {
+  query?: string
+  status?: string
+  reviewStatus?: Order["reviewStatus"] | "all"
+  assetStatus?: Order["assetStatus"] | "all"
+  page?: number
+  pageSize?: number
+} = {}): Promise<OrderListData> {
+  const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
+  const page = Math.max(1, input.page ?? 1)
+  const pageSize = Math.min(100, Math.max(5, input.pageSize ?? 20))
+  const from = (page - 1) * pageSize
+  const to = from + pageSize - 1
+
+  let query = supabase
+    .from("v_orders_with_summary")
+    .select("*", { count: "exact" })
+    .order("latest_activity_at", { ascending: false, nullsFirst: false })
+    .range(from, to)
+
+  const keyword = input.query?.trim()
+  if (keyword) {
+    const escaped = keyword.replaceAll("%", "\\%").replaceAll("_", "\\_").replaceAll(",", " ")
+    query = query.or(
+      `order_no.ilike.%${escaped}%,title.ilike.%${escaped}%,brand.ilike.%${escaped}%,season.ilike.%${escaped}%,category.ilike.%${escaped}%`,
+    )
+  }
+
+  if (input.status && input.status !== "all") {
+    query = query.eq("status", input.status)
+  }
+
+  if (input.reviewStatus && input.reviewStatus !== "all") {
+    query = query.eq("review_status", input.reviewStatus)
+  }
+
+  if (input.assetStatus && input.assetStatus !== "all") {
+    query = query.eq("asset_status", input.assetStatus)
+  }
+
+  const [{ data, error, count }, { data: kpiRows }] = await Promise.all([
+    query,
+    supabase
+      .from("v_orders_with_summary")
+      .select("review_status, asset_status, pending_candidates, needs_update_assets, rejected_assets, has_hero_image, due_at, reviewed_at, updated_at")
+      .limit(1000),
+  ])
+
+  const rows = error || !data ? [] : data.map((row) => formatOrderListRow(row as OrderRow & Record<string, unknown>, intlLocale))
+  const kpiData = (kpiRows ?? []) as Array<Record<string, unknown>>
+  const currentMonth = new Date()
+  const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1)
+
+  return {
+    orders: rows,
+    total: count ?? rows.length,
+    page,
+    pageSize,
+    kpis: {
+      pendingReview: kpiData.filter((row) =>
+        row.review_status === "new" ||
+        row.review_status === "blocked" ||
+        Number(row.pending_candidates ?? 0) > 0,
+      ).length,
+      inReview: kpiData.filter((row) => row.review_status === "in_review").length,
+      blocked: kpiData.filter((row) =>
+        row.review_status === "blocked" ||
+        Number(row.needs_update_assets ?? 0) > 0,
+      ).length,
+      withAlerts: kpiData.filter((row) => {
+        const dueAt = typeof row.due_at === "string" ? new Date(row.due_at) : null
+        return !Boolean(row.has_hero_image) ||
+          Boolean(dueAt && dueAt < new Date()) ||
+          Number(row.rejected_assets ?? 0) > 0
+      }).length,
+      completedThisMonth: kpiData.filter((row) => {
+        const value = typeof row.reviewed_at === "string" ? row.reviewed_at : typeof row.updated_at === "string" ? row.updated_at : null
+        const date = value ? new Date(value) : null
+        return row.review_status === "reviewed" && date && date >= monthStart
+      }).length,
+      total: kpiData.length,
+    },
+  }
+}
+
+export async function getWorkbenchData(orderNo: string): Promise<WorkbenchData | null> {
+  const orderData = await getOrderData(orderNo)
+
+  if (!orderData) {
+    return null
+  }
+
+  const relationSummary: WorkbenchData["relationSummary"] = {
+    same: orderData.sameLinks.length,
+    relations: orderData.relationLinks.length,
+    references: orderData.referenceLinks.length,
+    candidates: orderData.candidates.length,
+    total: orderData.sameLinks.length + orderData.relationLinks.length + orderData.referenceLinks.length,
+  }
+  const assetSummary = summarizeAssets(orderData.imageAssets, orderData.currentOrder.assetStatus)
+  const done = assetSummary.approved + assetSummary.needsUpdate + assetSummary.rejected
+
+  return {
+    currentOrder: orderData.currentOrder,
+    assetSummary,
+    reviewSummary: {
+      pending: assetSummary.pending,
+      done,
+      blocked: assetSummary.needsUpdate + assetSummary.rejected,
+      total: assetSummary.total,
+    },
+    relationSummary,
+    recentActivity: orderData.auditLog.slice(0, 8),
+    previewAssets: orderData.imageAssets.slice(0, 6),
+  }
+}
+
+export async function getAssetStudioData(orderNo: string): Promise<AssetStudioData | null> {
+  const order = await getOrderByOrderNo(orderNo)
+
+  if (!order) {
+    return null
+  }
+
+  const assets = await getImageAssetsForOrder(order.id)
+
+  return {
+    order,
+    assets,
+    stats: summarizeAssets(assets, order.assetStatus),
+  }
+}
+
+export async function getReviewQueueData(orderNo: string): Promise<ReviewQueueData | null> {
+  const supabase = await createClient()
+  const order = await getOrderByOrderNo(orderNo)
+
+  if (!order) {
+    return null
+  }
+
+  const [{ data: reasonRows }, assets] = await Promise.all([
+    supabase
+      .from("rejection_reasons")
+      .select("*")
+      .eq("is_active", true)
+      .order("display_order", { ascending: true }),
+    getImageAssetsForOrder(order.id),
+  ])
+
+  const doneStatuses = new Set<ImageAsset["reviewStatus"]>(["approved", "needs_update", "rejected"])
+  const roleMap = new Map<ImageAsset["assetRole"], { assetRole: ImageAsset["assetRole"]; total: number; done: number }>()
+
+  for (const asset of assets) {
+    const current = roleMap.get(asset.assetRole) ?? { assetRole: asset.assetRole, total: 0, done: 0 }
+    current.total += 1
+    if (doneStatuses.has(asset.reviewStatus)) {
+      current.done += 1
+    }
+    roleMap.set(asset.assetRole, current)
+  }
+
+  return {
+    order,
+    assets,
+    rejectionReasons: (reasonRows ?? []).map((row) => formatRejectionReason(row as Record<string, unknown>)),
+    progress: {
+      total: assets.length,
+      done: assets.filter((asset) => doneStatuses.has(asset.reviewStatus)).length,
+      byRole: Array.from(roleMap.values()),
+    },
+  }
+}
+
+export async function getRelationMapData(orderNo: string): Promise<RelationMapData | null> {
+  const supabase = await createClient()
+  const order = await getOrderByOrderNo(orderNo)
+
+  if (!order) {
+    return null
+  }
+
+  const { data, error } = await supabase.rpc("get_relation_graph", {
+    p_order_id: order.id,
+  })
+
+  if (error || !data || Array.isArray(data) || typeof data !== "object") {
+    return {
+      center: order,
+      nodes: [{ id: order.id, orderNo: order.orderNo, title: order.title, relationType: "center", status: order.status }],
+      links: [],
+      candidates: [],
+    }
+  }
+
+  const payload = data as Record<string, JsonValue | undefined>
+  const rawNodes = Array.isArray(payload.nodes) ? payload.nodes : []
+  const rawLinks = Array.isArray(payload.links) ? payload.links : []
+  const rawCandidates = Array.isArray(payload.candidates) ? payload.candidates : []
+  const nodes: RelationNode[] = rawNodes
+    .filter((node): node is Record<string, JsonValue | undefined> => Boolean(node) && !Array.isArray(node) && typeof node === "object")
+    .map((node) => ({
+      id: String(node.id ?? ""),
+      orderNo: String(node.order_no ?? ""),
+      title: String(node.title ?? "Untitled order"),
+      relationType: node.id === order.id ? "center" : undefined,
+      status: typeof node.status === "string" ? node.status : null,
+    }))
+  const links: RelationEdge[] = rawLinks
+    .filter((link): link is Record<string, JsonValue | undefined> => Boolean(link) && !Array.isArray(link) && typeof link === "object")
+    .map((link) => ({
+      id: String(link.id ?? ""),
+      sourceId: String(link.source_order_id ?? ""),
+      targetId: String(link.target_order_id ?? ""),
+      linkType: normalizeLinkType(typeof link.link_type === "string" ? link.link_type : null),
+      confidence: typeof link.confidence === "number" ? link.confidence : null,
+    }))
+  const candidateNodes = new Map(nodes.map((node) => [node.id, node]))
+  const candidates: Candidate[] = rawCandidates
+    .filter((candidate): candidate is Record<string, JsonValue | undefined> => Boolean(candidate) && !Array.isArray(candidate) && typeof candidate === "object")
+    .map((candidate) => {
+      const targetId = String(candidate.target_order_id ?? "")
+      const sourceId = String(candidate.source_order_id ?? "")
+      const relatedId = sourceId === order.id ? targetId : sourceId
+      const relatedNode = candidateNodes.get(relatedId)
+
+      return {
+        id: String(candidate.id ?? ""),
+        sourceOrderId: sourceId,
+        targetOrderId: targetId,
+        orderNo: relatedNode?.orderNo ?? relatedId,
+        title: relatedNode?.title ?? "Untitled order",
+        reason: String(candidate.reason ?? "Suggested by related activity"),
+        confidence: normalizeCandidateConfidence(typeof candidate.confidence === "string" ? candidate.confidence : null),
+        suggestedColumn: normalizeLinkType(typeof candidate.suggested_column === "string" ? candidate.suggested_column : null),
+        status: normalizeCandidateStatus(typeof candidate.status === "string" ? candidate.status : null),
+      }
+    })
+
+  return {
+    center: order,
+    nodes,
+    links,
+    candidates,
+  }
+}
+
+export async function getActivityLogData(orderNo: string, input: {
+  query?: string
+  eventName?: string
+  page?: number
+  pageSize?: number
+} = {}): Promise<ActivityLogData | null> {
+  const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
+  const order = await getOrderByOrderNo(orderNo)
+
+  if (!order) {
+    return null
+  }
+
+  const page = Math.max(1, input.page ?? 1)
+  const pageSize = Math.min(100, Math.max(10, input.pageSize ?? 30))
+  const from = (page - 1) * pageSize
+  const to = from + pageSize - 1
+
+  let query = supabase
+    .from("v_audit_logs_enriched")
+    .select("*", { count: "exact" })
+    .eq("order_id", order.id)
+    .order("created_at", { ascending: false })
+    .range(from, to)
+
+  if (input.eventName && input.eventName !== "all") {
+    query = query.eq("event_name", input.eventName)
+  }
+
+  const keyword = input.query?.trim()
+  if (keyword) {
+    const escaped = keyword.replaceAll("%", "\\%").replaceAll("_", "\\_").replaceAll(",", " ")
+    query = query.or(`target_order_no.ilike.%${escaped}%,details.ilike.%${escaped}%,event_name.ilike.%${escaped}%`)
+  }
+
+  const [{ data, error, count }, { data: statRows }] = await Promise.all([
+    query,
+    supabase
+      .from("v_audit_logs_enriched")
+      .select("entry_type, event_name")
+      .eq("order_id", order.id)
+      .limit(1000),
+  ])
+
+  const entries = error || !data ? [] : data.map((row) => formatAuditLogEntry(row as AuditLogRow, intlLocale))
+  const statsSource = (statRows ?? []) as Array<{ entry_type?: string | null; event_name?: string | null }>
+
+  return {
+    order,
+    entries,
+    total: count ?? entries.length,
+    page,
+    pageSize,
+    stats: {
+      totalEvents: statsSource.length,
+      assetEvents: statsSource.filter((row) => row.entry_type === "asset").length,
+      reviewEvents: statsSource.filter((row) => row.event_name?.includes("review") || row.entry_type === "review").length,
+      linkEvents: statsSource.filter((row) => row.entry_type === "link").length,
+      candidateEvents: statsSource.filter((row) => row.entry_type === "candidate").length,
+    },
+  }
+}
+
+// ============ V2 WRITE MODELS ============
+
+export async function submitAssetReview(input: {
+  assetId: string
+  judgment: AssetReviewJudgment
+  reasonId?: string | null
+  reasonText?: string | null
+  commentText?: string | null
+}): Promise<ActionResult<{
+  asset: ImageAsset
+  assetStatus: Order["assetStatus"]
+  auditLogEntry: AuditLogEntry
+  reviewId: string
+}>> {
+  const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
+  const { data: rpcData, error: rpcError } = await supabase.rpc("submit_asset_review", {
+    p_asset_id: input.assetId,
+    p_judgment: input.judgment,
+    p_reason_id: input.reasonId ?? null,
+    p_reason_text: input.reasonText ?? null,
+    p_comment_text: input.commentText ?? null,
+  }).single()
+
+  if (rpcError || !rpcData) {
+    return { success: false, error: rpcError?.message || "Failed to submit asset review", code: rpcError?.code }
+  }
+
+  const workflow = rpcData as {
+    asset_id: string
+    order_id: string
+    order_no: string
+    review_id: string
+    asset_status: string
+    audit_log_id: string
+  }
+  const asset = await getImageAssetForClient(supabase, workflow.asset_id, intlLocale)
+
+  if (!asset) {
+    return { success: false, error: "Review was saved, but the refreshed asset could not be loaded" }
+  }
+
+  revalidatePath("/")
+
+  return {
+    success: true,
+    data: {
+      asset,
+      assetStatus: normalizeAssetStatus(workflow.asset_status),
+      reviewId: workflow.review_id,
+      auditLogEntry: {
+        id: workflow.audit_log_id,
+        action: "updated",
+        type: "review",
+        targetOrderNo: workflow.order_no,
+        timestamp: "Just now",
+        details: `Reviewed asset: ${asset.filename} -> ${input.judgment}`,
+        eventName: "asset.reviewed",
+        entityType: "image_asset",
+        entityId: asset.id,
+      },
+    },
+  }
 }
 
 // ============ COMBINED DATA FETCH ============

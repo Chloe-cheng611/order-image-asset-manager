@@ -1,27 +1,72 @@
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: JsonValue | undefined }
+  | JsonValue[]
+
+export type LinkType = "same" | "relations" | "references"
+export type AssetRole = "hero" | "detail" | "lifestyle" | "reference"
+export type AssetReviewStatus = "pending" | "approved" | "rejected" | "needs_update"
+export type AssetReviewJudgment = "approved" | "needs_update" | "rejected" | "on_hold"
+export type AssetStatus = "missing" | "partial" | "ready"
+export type CandidateConfidence = "high" | "medium" | "low"
+export type CandidateStatus = "pending" | "accepted" | "rejected" | "dismissed"
+export type OrderReviewStatus = "new" | "in_review" | "reviewed" | "blocked"
+export type OrderPriority = "low" | "normal" | "high" | "urgent"
+export type ProfileRole = "designer" | "reviewer" | "producer" | "manager" | "admin"
+
+export type ActionResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: string; code?: string }
+
 export interface Link {
   id: string
   orderNo: string
   title: string
   group?: string
   imageAssetId?: string // Link to image asset for display mode
+  linkType?: LinkType
+  source?: "manual" | "candidate" | "system"
+  confidence?: number | null
+  note?: string | null
 }
 
 export interface Candidate {
   id: string
+  sourceOrderId?: string
+  targetOrderId?: string
   orderNo: string
   title: string
   reason: string
-  confidence: "high" | "medium" | "low"
-  suggestedColumn: "same" | "relations" | "references"
+  confidence: CandidateConfidence
+  suggestedColumn: LinkType
+  status?: CandidateStatus
+  resolvedAt?: string | null
 }
 
 export interface ImageAsset {
   id: string
   url: string
+  storagePath: string
   filename: string
+  assetRole: AssetRole
+  reviewStatus: AssetReviewStatus
+  isHero: boolean
   tags: string[]
   note: string
   uploadDate: string
+  uploadedAt?: string
+  uploadedBy?: string | null
+  reviewedBy?: string | null
+  reviewedAt?: string | null
+  fileSizeBytes?: number | null
+  mimeType?: string | null
+  width?: number | null
+  height?: number | null
+  metadata?: JsonValue
+  latestReview?: AssetReview | null
 }
 
 export interface Order {
@@ -29,16 +74,191 @@ export interface Order {
   orderNo: string
   title: string
   status: string
+  reviewStatus?: OrderReviewStatus
+  assetStatus: AssetStatus
   createdDate: string
   updatedDate: string
+  createdAt?: string
+  updatedAt?: string
+  assigneeId?: string | null
+  reviewerId?: string | null
+  priority?: OrderPriority
+  brand?: string | null
+  season?: string | null
+  category?: string | null
+  channel?: string | null
+  dueAt?: string | null
+  reviewedBy?: string | null
+  reviewedAt?: string | null
+  metadata?: JsonValue
 }
 
 export interface AuditLogEntry {
   id: string
   action: "added" | "removed" | "updated"
-  type: "link" | "tag" | "candidate"
+  type: "link" | "tag" | "candidate" | "asset" | "order" | "review"
   targetOrderNo: string
-  column?: "same" | "relations" | "references"
+  column?: LinkType
   timestamp: string
   details?: string
+  createdAt?: string
+  actorUserId?: string | null
+  actorName?: string | null
+  eventName?: string | null
+  entityType?: string | null
+  entityId?: string | null
+  before?: JsonValue
+  after?: JsonValue
+  metadata?: JsonValue
+}
+
+export interface ProfileSummary {
+  id: string
+  email: string
+  displayName: string
+  role: ProfileRole
+  avatarUrl?: string | null
+}
+
+export interface AssetReview {
+  id: string
+  assetId: string
+  orderId: string
+  reviewerId?: string | null
+  judgment: AssetReviewJudgment
+  reasonId?: string | null
+  reasonText?: string | null
+  commentText?: string | null
+  assetSnapshot?: JsonValue
+  createdAt: string
+}
+
+export interface RejectionReason {
+  id: string
+  code: string
+  labelJa: string
+  labelEn: string
+  descriptionJa?: string | null
+  descriptionEn?: string | null
+  severity: "minor" | "major" | "blocker"
+  displayOrder: number
+}
+
+export interface OrderListRow extends Order {
+  totalAssets: number
+  pendingAssets: number
+  approvedAssets: number
+  needsUpdateAssets: number
+  rejectedAssets: number
+  hasHeroImage: boolean
+  totalLinks: number
+  pendingCandidates: number
+  latestActivityAt?: string | null
+  assignee?: ProfileSummary | null
+  reviewer?: ProfileSummary | null
+}
+
+export interface OrderListData {
+  orders: OrderListRow[]
+  total: number
+  page: number
+  pageSize: number
+  kpis: {
+    pendingReview: number
+    inReview: number
+    blocked: number
+    withAlerts: number
+    completedThisMonth: number
+    total: number
+  }
+}
+
+export interface AssetSummary {
+  total: number
+  heroCount: number
+  pending: number
+  approved: number
+  needsUpdate: number
+  rejected: number
+  assetStatus: AssetStatus
+}
+
+export interface ReviewSummary {
+  pending: number
+  done: number
+  blocked: number
+  total: number
+}
+
+export interface RelationSummary {
+  same: number
+  relations: number
+  references: number
+  candidates: number
+  total: number
+}
+
+export interface WorkbenchData {
+  currentOrder: Order
+  assetSummary: AssetSummary
+  reviewSummary: ReviewSummary
+  relationSummary: RelationSummary
+  recentActivity: AuditLogEntry[]
+  previewAssets: ImageAsset[]
+}
+
+export interface AssetStudioData {
+  order: Order
+  assets: ImageAsset[]
+  stats: AssetSummary
+}
+
+export interface ReviewQueueData {
+  order: Order
+  assets: ImageAsset[]
+  rejectionReasons: RejectionReason[]
+  progress: {
+    total: number
+    done: number
+    byRole: Array<{ assetRole: AssetRole; total: number; done: number }>
+  }
+}
+
+export interface RelationNode {
+  id: string
+  orderNo: string
+  title: string
+  relationType?: LinkType | "center" | "candidate"
+  status?: string | null
+}
+
+export interface RelationEdge {
+  id: string
+  sourceId: string
+  targetId: string
+  linkType: LinkType
+  confidence?: number | null
+  isCandidate?: boolean
+}
+
+export interface RelationMapData {
+  center: Order
+  nodes: RelationNode[]
+  links: RelationEdge[]
+  candidates: Candidate[]
+}
+
+export interface ActivityLogData {
+  order: Order
+  entries: AuditLogEntry[]
+  total: number
+  page: number
+  pageSize: number
+  stats: {
+    totalEvents: number
+    assetEvents: number
+    reviewEvents: number
+    linkEvents: number
+    candidateEvents: number
+  }
 }

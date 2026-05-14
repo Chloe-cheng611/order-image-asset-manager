@@ -1,16 +1,28 @@
 import type React from "react"
 import type { Metadata } from "next"
-import { Geist, Geist_Mono } from "next/font/google"
+import { Cormorant_Garamond, Manrope } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
+import { LocaleProvider } from "@/components/providers/locale-provider"
 import { Toaster } from "@/components/ui/toaster"
+import { getRequestLocale } from "@/lib/i18n/server"
 import "./globals.css"
 
-const _geist = Geist({ subsets: ["latin"] })
-const _geistMono = Geist_Mono({ subsets: ["latin"] })
+const manrope = Manrope({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+})
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-editorial",
+  display: "swap",
+})
 
 export const metadata: Metadata = {
-  title: "Image Asset Management System",
-  description: "Manage order links and image assets",
+  title: "Order Asset Manager",
+  description: "Order linking and image asset curation workspace",
   generator: "v0.app",
   icons: {
     icon: [
@@ -31,17 +43,21 @@ export const metadata: Metadata = {
   },
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const locale = await getRequestLocale()
+
   return (
-    <html lang="en">
-      <body className={`font-sans antialiased`}>
-        {children}
-        <Toaster />
-        <Analytics />
+    <html lang={locale}>
+      <body className={`${manrope.variable} ${cormorant.variable} font-sans antialiased`}>
+        <LocaleProvider initialLocale={locale}>
+          {children}
+          <Toaster />
+          <Analytics />
+        </LocaleProvider>
       </body>
     </html>
   )

@@ -4,16 +4,30 @@ import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, LogOut } from "lucide-react"
 
+import { useLocale } from "@/components/providers/locale-provider"
 import { createClient } from "@/lib/supabase/client"
+import { TruncatedTooltip } from "@/components/truncated-tooltip"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 interface SignOutButtonProps {
   email: string | null
+  className?: string
+  buttonClassName?: string
+  showEmail?: boolean
+  variant?: "default" | "outline" | "secondary" | "ghost" | "link" | "destructive"
 }
 
-export function SignOutButton({ email }: SignOutButtonProps) {
+export function SignOutButton({
+  email,
+  className,
+  buttonClassName,
+  showEmail = true,
+  variant = "outline",
+}: SignOutButtonProps) {
   const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
+  const { messages } = useLocale()
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
@@ -34,11 +48,19 @@ export function SignOutButton({ email }: SignOutButtonProps) {
   }
 
   return (
-    <div className="flex items-center gap-2">
-      {email ? <span className="hidden text-sm text-muted-foreground md:inline">{email}</span> : null}
-      <Button disabled={isPending} onClick={handleSignOut} size="sm" variant="outline">
+    <div className={cn("flex items-center gap-2", className)}>
+      {showEmail && email ? (
+        <TruncatedTooltip className="hidden max-w-[14rem] text-sm text-muted-foreground md:inline-flex" text={email} />
+      ) : null}
+      <Button
+        className={cn("ops-focus-ring", buttonClassName)}
+        disabled={isPending}
+        onClick={handleSignOut}
+        size="sm"
+        variant={variant}
+      >
         {isPending ? <Loader2 className="animate-spin" /> : <LogOut />}
-        Sign out
+        {messages.common.signOut}
       </Button>
       {errorMessage ? <span className="text-xs text-destructive">{errorMessage}</span> : null}
     </div>

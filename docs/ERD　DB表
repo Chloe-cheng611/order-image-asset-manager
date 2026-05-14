@@ -1,0 +1,81 @@
+## Table `audit_logs`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `order_id` | `uuid` |  |
+| `action` | `text` |  |
+| `entry_type` | `text` |  |
+| `target_order_no` | `text` |  |
+| `column_name` | `text` |  Nullable |
+| `details` | `text` |  Nullable |
+| `created_at` | `timestamptz` |  Nullable |
+| `actor_user_id` | `uuid` |  Nullable |
+| `event_name` | `text` |  Nullable |
+| `entity_type` | `text` |  Nullable |
+| `entity_id` | `uuid` |  Nullable |
+| `metadata` | `jsonb` |  |
+
+## Table `candidates`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `source_order_id` | `uuid` |  |
+| `target_order_id` | `uuid` |  |
+| `reason` | `text` |  |
+| `confidence` | `text` |  |
+| `suggested_column` | `text` |  |
+| `created_at` | `timestamptz` |  Nullable |
+
+## Table `image_assets`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `order_id` | `uuid` |  |
+| `storage_path` | `text` |  |
+| `filename` | `text` |  |
+| `tags` | `_text` |  Nullable |
+| `note` | `text` |  Nullable |
+| `uploaded_at` | `timestamptz` |  Nullable |
+| `asset_role` | `text` |  |
+| `review_status` | `text` |  |
+| `is_hero` | `bool` |  |
+| `uploaded_by` | `uuid` |  Nullable |
+| `reviewed_by` | `uuid` |  Nullable |
+| `reviewed_at` | `timestamptz` |  Nullable |
+
+## Table `order_links`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `source_order_id` | `uuid` |  |
+| `target_order_id` | `uuid` |  |
+| `link_type` | `text` |  |
+| `group_name` | `text` |  Nullable |
+| `created_at` | `timestamptz` |  Nullable |
+
+## Table `orders`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `order_no` | `text` |  Unique |
+| `title` | `text` |  |
+| `status` | `text` |  |
+| `created_at` | `timestamptz` |  Nullable |
+| `updated_at` | `timestamptz` |  Nullable |
+| `asset_status` | `text` |  |
+

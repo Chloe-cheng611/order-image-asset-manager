@@ -1,14 +1,13 @@
 "use client"
 
-import { useState, useMemo } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useMemo, useState } from "react"
+import { useLocale } from "@/components/providers/locale-provider"
 import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { ChevronDown, ChevronRight, Plus } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { BookOpen, ChevronDown, ChevronRight, GitBranch, Package, Plus } from "lucide-react"
+import { TruncatedTooltip } from "@/components/truncated-tooltip"
 import { fuzzySearch } from "@/lib/utils"
 import { LinkItem } from "@/components/link-item"
-import type { Link, ImageAsset } from "@/lib/types"
+import type { ImageAsset, Link } from "@/lib/types"
 
 interface LinkColumnProps {
   title: string
@@ -22,7 +21,27 @@ interface LinkColumnProps {
   availableOrders: { id: string; orderNo: string; title: string }[]
   displayAsImage: boolean
   imageAssets: ImageAsset[]
+  totalCount: number
+  isFiltered?: boolean
 }
+
+const columnMeta = {
+  same: {
+    icon: Package,
+    dot: "bg-emerald-500",
+    badge: "bg-emerald-50 text-emerald-700",
+  },
+  relations: {
+    icon: GitBranch,
+    dot: "bg-indigo-500",
+    badge: "bg-indigo-50 text-indigo-700",
+  },
+  references: {
+    icon: BookOpen,
+    dot: "bg-amber-500",
+    badge: "bg-amber-50 text-amber-700",
+  },
+} as const
 
 export function LinkColumn({
   title,
@@ -36,7 +55,10 @@ export function LinkColumn({
   availableOrders,
   displayAsImage,
   imageAssets,
+  totalCount,
+  isFiltered = false,
 }: LinkColumnProps) {
+  const { messages } = useLocale()
   const [addLinkValue, setAddLinkValue] = useState("")
   const [showDropdown, setShowDropdown] = useState(false)
 
@@ -45,7 +67,7 @@ export function LinkColumn({
 
     return availableOrders
       .filter((order) => fuzzySearch(addLinkValue, order.orderNo) || fuzzySearch(addLinkValue, order.title))
-      .slice(0, 5) // Limit to 5 results
+      .slice(0, 5)
   }, [addLinkValue, availableOrders])
 
   const groupedLinks = links.reduce(
@@ -58,18 +80,8 @@ export function LinkColumn({
     {} as Record<string, Link[]>,
   )
 
-  const getTypeColor = () => {
-    switch (type) {
-      case "same":
-        return "border-l-blue-500"
-      case "relations":
-        return "border-l-green-500"
-      case "references":
-        return "border-l-purple-500"
-      default:
-        return "border-l-primary"
-    }
-  }
+  const meta = columnMeta[type]
+  const Icon = meta.icon
 
   const handleSelectOrder = (order: { orderNo: string; title: string }) => {
     onAddLink(order.orderNo, order.title, type)
@@ -78,96 +90,103 @@ export function LinkColumn({
   }
 
   return (
-    <Card className={cn("flex flex-col h-full border-l-2", getTypeColor())}>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-semibold">{title}</CardTitle>
-          <Badge variant="secondary" className="text-xs">
-            {links.length}
-          </Badge>
+    <section className="flex h-full flex-col px-5 py-4">
+      <div className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
+              <h3 className="text-[13px] font-semibold text-zinc-700">{title}</h3>
+            </div>
+            <p className="text-[11.5px] leading-4 text-zinc-400">{description}</p>
+          </div>
+          <span className="shrink-0 text-[11px] text-zinc-400">
+            {isFiltered ? `${links.length}/${totalCount}` : totalCount}
+          </span>
         </div>
-        <CardDescription className="text-xs">{description}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex-1 space-y-3 overflow-hidden flex flex-col">
-        {/* Add Link Input with Typeahead */}
+
         <div className="relative">
           <Input
-            placeholder="Type to add link..."
-            value={addLinkValue}
-            onChange={(e) => {
-              setAddLinkValue(e.target.value)
+            className="ops-input ops-focus-ring h-8 rounded-lg pl-3 pr-9 text-[13px]"
+            onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
+            onChange={(event) => {
+              setAddLinkValue(event.target.value)
               setShowDropdown(true)
             }}
             onFocus={() => setShowDropdown(true)}
-            onBlur={() => setTimeout(() => setShowDropdown(false), 200)}
-            className="text-sm h-8"
+            placeholder={messages.dashboard.connections.addPlaceholder(title)}
+            value={addLinkValue}
           />
+          <div className="pointer-events-none absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md bg-zinc-100 text-zinc-500">
+            <Plus className="h-3 w-3" />
+          </div>
 
-          {/* Typeahead Dropdown */}
-          {showDropdown && filteredOrders.length > 0 && (
-            <div className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-lg z-10 max-h-48 overflow-auto">
+          {showDropdown && filteredOrders.length > 0 ? (
+            <div className="ops-panel absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl p-2">
               {filteredOrders.map((order) => (
                 <button
                   key={order.id}
+                  className="ops-focus-ring w-full rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50"
                   onClick={() => handleSelectOrder(order)}
-                  className="w-full px-3 py-2 text-left hover:bg-accent transition-colors text-sm"
+                  type="button"
                 >
-                  <div className="font-medium text-foreground">{order.orderNo}</div>
-                  <div className="text-xs text-muted-foreground truncate">{order.title}</div>
+                  <div className="text-sm font-semibold text-slate-900">{order.orderNo}</div>
+                  <TruncatedTooltip className="mt-1 text-xs text-slate-500" text={order.title} />
                 </button>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
+      </div>
 
-        {/* Links List */}
-        <div className="flex-1 overflow-auto space-y-3">
-          {Object.entries(groupedLinks).map(([group, groupLinks]) => (
-            <div key={group} className="space-y-1">
-              {/* Group Header */}
-              {group !== "ungrouped" && (
+      <div className="ops-soft-scroll mt-4 space-y-3 overflow-y-auto pr-1">
+        {Object.entries(groupedLinks).map(([group, groupLinks]) => {
+          const isUngrouped = group === "ungrouped"
+          const isExpanded = expandedGroups.has(group) || isUngrouped
+
+          return (
+            <div key={group} className="space-y-2">
+              {!isUngrouped ? (
                 <button
+                  className="ops-focus-ring flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-zinc-50"
                   onClick={() => onToggleGroup(group)}
-                  className="flex items-center gap-1 w-full text-xs font-medium text-muted-foreground hover:text-foreground transition-colors py-1"
+                  type="button"
+                  aria-expanded={isExpanded}
                 >
-                  {expandedGroups.has(group) ? (
-                    <ChevronDown className="h-3 w-3" />
-                  ) : (
-                    <ChevronRight className="h-3 w-3" />
-                  )}
-                  <span className="capitalize">{group}</span>
-                  <span className="text-muted-foreground/60">({groupLinks.length})</span>
+                  <div className="flex items-center gap-1.5">
+                    {isExpanded ? <ChevronDown className="h-3.5 w-3.5 text-zinc-400" /> : <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />}
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">{group}</span>
+                  </div>
+                  <span className="text-[11px] text-zinc-300">{groupLinks.length}</span>
                 </button>
-              )}
+              ) : null}
 
-              {/* Group Links */}
-              {(expandedGroups.has(group) || group === "ungrouped") && (
-                <div className="space-y-1">
+              {isExpanded ? (
+                <div className="space-y-2">
                   {groupLinks.map((link) => (
                     <LinkItem
                       key={link.id}
-                      link={link}
-                      onRemove={(id) => onRemoveLink(id, type)}
                       displayAsImage={displayAsImage}
                       imageAssets={imageAssets}
+                      link={link}
+                      onRemove={(id) => onRemoveLink(id, type)}
                     />
                   ))}
                 </div>
-              )}
+              ) : null}
             </div>
-          ))}
+          )
+        })}
 
-          {links.length === 0 && (
-            <div className="text-center py-12 text-sm text-muted-foreground">
-              <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-muted/50 mb-3">
-                <Plus className="h-5 w-5" />
-              </div>
-              <p className="font-medium mb-1">No links yet</p>
-              <p className="text-xs">Type in the input above to add your first link</p>
-            </div>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+        {links.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-200 px-4 py-8 text-center">
+            <Icon className="h-5 w-5 text-zinc-300" />
+            <p className="text-[13px] text-zinc-400">
+              {isFiltered ? messages.dashboard.connections.noMatches(title) : messages.dashboard.connections.noLinks(title)}
+            </p>
+          </div>
+        ) : null}
+      </div>
+    </section>
   )
 }
