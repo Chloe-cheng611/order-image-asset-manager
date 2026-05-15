@@ -1343,11 +1343,11 @@ export interface Order {
 
 ## 12. 明确不做
 
-V2 初始版不做：
+V2 初始版不做。当前版本的完整边界以 `NEXT_EXPANSION_TODO.md` 为准；Portfolio Demo Guard 已经补入轻量 tenant 隔离，但不扩张为完整 workspace SaaS。
 
 - 把 `image_assets` rename 成 `assets`。
 - 把 `audit_logs` rename 成 `activity_log`。
 - 把 `candidates` rename 成 `link_candidates`。
 - 新建 `order-assets` bucket。
 - 全量替换为 PostgREST 前端直连。
-- 一次性引入多 workspace。
+- 一次性引入完整 workspace / billing / onboarding。

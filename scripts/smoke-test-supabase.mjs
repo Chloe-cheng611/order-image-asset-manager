@@ -38,22 +38,32 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey)
 const assetClient = supabaseServiceRoleKey ? createClient(supabaseUrl, supabaseServiceRoleKey) : null
+const readClient = assetClient || supabase
 
 const summary = {
   read: null,
   v2OrderSummary: null,
+  relationGraph: null,
   v2RejectionReasons: null,
+  demoTenantIsolation: null,
+  demoQuotaGuard: null,
   anonymousWriteGuards: null,
+  auditDeleteGuard: null,
   uploadStorage: null,
   addImageAsset: null,
+  assetReviewInsert: null,
   cleanup: {},
 }
 
 let tempAssetId = null
+let tempAssetReviewId = null
+let tempAuditLogId = null
 let tempStoragePath = null
+let tempTenantId = null
+let tempOtherOrderId = null
 
 try {
-  const { data: orders, error: ordersError } = await supabase
+  const { data: orders, error: ordersError } = await readClient
     .from("orders")
     .select("id, order_no")
     .limit(5)
@@ -76,7 +86,7 @@ try {
     totalSampled: orders.length,
   }
 
-  const summaryRead = await supabase
+  const summaryRead = await readClient
     .from("v_orders_with_summary")
     .select("id, order_no, total_assets, pending_candidates, latest_activity_at")
     .limit(3)
@@ -88,6 +98,28 @@ try {
   }
 
   const privilegedClient = assetClient || supabase
+
+  const relationGraph = await privilegedClient.rpc("get_relation_graph", {
+    p_order_id: sourceOrder.id,
+  })
+  const graphPayload =
+    relationGraph.data && typeof relationGraph.data === "object" && !Array.isArray(relationGraph.data)
+      ? relationGraph.data
+      : null
+
+  summary.relationGraph = {
+    ok:
+      !relationGraph.error &&
+      Boolean(graphPayload) &&
+      Array.isArray(graphPayload.nodes) &&
+      Array.isArray(graphPayload.links) &&
+      Array.isArray(graphPayload.candidates),
+    nodes: Array.isArray(graphPayload?.nodes) ? graphPayload.nodes.length : 0,
+    links: Array.isArray(graphPayload?.links) ? graphPayload.links.length : 0,
+    candidates: Array.isArray(graphPayload?.candidates) ? graphPayload.candidates.length : 0,
+    error: relationGraph.error?.message ?? null,
+  }
+
   const rejectionReasons = await privilegedClient
     .from("rejection_reasons")
     .select("id, code, label_ja, label_en")
@@ -98,6 +130,101 @@ try {
     ok: !rejectionReasons.error && (rejectionReasons.data?.length ?? 0) > 0,
     sampled: rejectionReasons.data?.length ?? 0,
     error: rejectionReasons.error?.message ?? null,
+  }
+
+  const demoEmail = process.env.DEMO_USER_EMAIL
+  const demoPassword = process.env.DEMO_USER_PASSWORD
+  if (assetClient && demoEmail && demoPassword) {
+    const demoClient = createClient(supabaseUrl, supabaseAnonKey)
+    const demoSignIn = await demoClient.auth.signInWithPassword({
+      email: demoEmail,
+      password: demoPassword,
+    })
+
+    if (demoSignIn.error) {
+      summary.demoTenantIsolation = {
+        ok: false,
+        error: demoSignIn.error.message,
+      }
+      summary.demoQuotaGuard = {
+        ok: false,
+        error: demoSignIn.error.message,
+      }
+    } else {
+      const demoOrders = await demoClient.from("orders").select("id, tenant_id, order_no").limit(3)
+      tempTenantId = crypto.randomUUID()
+      tempOtherOrderId = crypto.randomUUID()
+
+      const otherTenant = await assetClient
+        .from("tenants")
+        .insert({
+          id: tempTenantId,
+          slug: `smoke-${Date.now()}`,
+          name: "Smoke Other Tenant",
+        })
+        .select("id")
+        .single()
+
+      const otherOrder = otherTenant.error
+        ? { data: null, error: otherTenant.error }
+        : await assetClient
+            .from("orders")
+            .insert({
+              id: tempOtherOrderId,
+              tenant_id: tempTenantId,
+              order_no: `SMOKE-${Date.now()}`,
+              title: "Smoke Other Tenant Order",
+              status: "active",
+              asset_status: "missing",
+            })
+            .select("id")
+            .single()
+
+      const blockedOtherOrder = otherOrder.error
+        ? { data: null, error: otherOrder.error }
+        : await demoClient.from("orders").select("id").eq("id", tempOtherOrderId)
+
+      summary.demoTenantIsolation = {
+        ok:
+          !demoOrders.error &&
+          (demoOrders.data?.length ?? 0) > 0 &&
+          !otherTenant.error &&
+          !otherOrder.error &&
+          !blockedOtherOrder.error &&
+          Array.isArray(blockedOtherOrder.data) &&
+          blockedOtherOrder.data.length === 0,
+        demoOrders: demoOrders.data?.length ?? 0,
+        otherTenantSetupError: otherTenant.error?.message ?? null,
+        otherOrderSetupError: otherOrder.error?.message ?? null,
+        blockedOtherOrderError: blockedOtherOrder.error?.message ?? null,
+      }
+
+      const demoOrderId = demoOrders.data?.[0]?.id
+      const quotaExceeded = demoOrderId
+        ? await demoClient.rpc("assert_demo_quota_for_order", {
+            p_order_id: demoOrderId,
+            p_action: "asset.upload",
+            p_weight: 999999,
+            p_metadata: { source: "smoke-test" },
+          })
+        : { data: null, error: new Error("No demo order visible") }
+
+      summary.demoQuotaGuard = {
+        ok: Boolean(quotaExceeded.error?.message?.includes("Demo quota exceeded")),
+        error: quotaExceeded.error?.message ?? null,
+      }
+    }
+  } else {
+    summary.demoTenantIsolation = {
+      ok: null,
+      skipped: true,
+      reason: "Set DEMO_USER_EMAIL and DEMO_USER_PASSWORD to test demo tenant isolation.",
+    }
+    summary.demoQuotaGuard = {
+      ok: null,
+      skipped: true,
+      reason: "Set DEMO_USER_EMAIL and DEMO_USER_PASSWORD to test demo quota guard.",
+    }
   }
 
   const linkInsert = await supabase
@@ -143,6 +270,40 @@ try {
   }
 
   if (assetClient) {
+    const tempAudit = await assetClient
+      .from("audit_logs")
+      .insert({
+        order_id: sourceOrder.id,
+        action: "updated",
+        entry_type: "order",
+        target_order_no: sourceOrder.order_no,
+        details: "smoke test delete guard",
+        event_name: "smoke_test.audit_delete_guard",
+      })
+      .select("id")
+      .single()
+
+    tempAuditLogId = tempAudit.data?.id ?? null
+
+    const anonAuditDelete = tempAuditLogId
+      ? await supabase.from("audit_logs").delete().eq("id", tempAuditLogId).select("id")
+      : { data: null, error: tempAudit.error }
+    const auditStillExists = tempAuditLogId
+      ? await assetClient.from("audit_logs").select("id").eq("id", tempAuditLogId).maybeSingle()
+      : { data: null, error: tempAudit.error }
+
+    summary.auditDeleteGuard = {
+      ok:
+        !tempAudit.error &&
+        !anonAuditDelete.error &&
+        Array.isArray(anonAuditDelete.data) &&
+        anonAuditDelete.data.length === 0 &&
+        Boolean(auditStillExists.data),
+      setupError: tempAudit.error?.message ?? null,
+      deleteError: anonAuditDelete.error?.message ?? null,
+      stillExists: Boolean(auditStillExists.data),
+    }
+
     tempStoragePath = `${sourceOrder.id}/smoke-test-${Date.now()}.png`
     const pngBytes = new Uint8Array([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -184,8 +345,37 @@ try {
         error: imageInsert.error?.message ?? null,
       }
       tempAssetId = imageInsert.data?.id ?? null
+
+      if (tempAssetId) {
+        const reviewInsert = await assetClient
+          .from("asset_reviews")
+          .insert({
+            asset_id: tempAssetId,
+            order_id: sourceOrder.id,
+            reviewer_id: null,
+            judgment: "on_hold",
+            comment_text: "smoke test review",
+            asset_snapshot: {
+              source: "smoke-test",
+              filename: "smoke-test.png",
+            },
+          })
+          .select("id")
+          .single()
+
+        summary.assetReviewInsert = {
+          ok: !reviewInsert.error,
+          error: reviewInsert.error?.message ?? null,
+        }
+        tempAssetReviewId = reviewInsert.data?.id ?? null
+      }
     }
   } else {
+    summary.auditDeleteGuard = {
+      ok: null,
+      skipped: true,
+      reason: "Audit delete guard requires SUPABASE_SERVICE_ROLE_KEY to create and inspect a temporary log.",
+    }
     summary.uploadStorage = {
       ok: null,
       skipped: true,
@@ -196,11 +386,36 @@ try {
       skipped: true,
       reason: "Private image_assets writes are intentionally blocked for anonymous clients.",
     }
+    summary.assetReviewInsert = {
+      ok: null,
+      skipped: true,
+      reason: "asset_reviews smoke test requires SUPABASE_SERVICE_ROLE_KEY.",
+    }
   }
 } finally {
+  if (tempOtherOrderId) {
+    const { error } = await (assetClient || supabase).from("orders").delete().eq("id", tempOtherOrderId)
+    summary.cleanup.otherTenantOrder = error?.message ?? null
+  }
+
+  if (tempTenantId) {
+    const { error } = await (assetClient || supabase).from("tenants").delete().eq("id", tempTenantId)
+    summary.cleanup.otherTenant = error?.message ?? null
+  }
+
+  if (tempAssetReviewId) {
+    const { error } = await (assetClient || supabase).from("asset_reviews").delete().eq("id", tempAssetReviewId)
+    summary.cleanup.assetReview = error?.message ?? null
+  }
+
   if (tempAssetId) {
     const { error } = await (assetClient || supabase).from("image_assets").delete().eq("id", tempAssetId)
     summary.cleanup.imageAsset = error?.message ?? null
+  }
+
+  if (tempAuditLogId) {
+    const { error } = await (assetClient || supabase).from("audit_logs").delete().eq("id", tempAuditLogId)
+    summary.cleanup.auditLog = error?.message ?? null
   }
 
   if (tempStoragePath) {

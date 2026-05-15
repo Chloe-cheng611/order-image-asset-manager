@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "build": "next build",
+    "demo:reset": "node scripts/reset-demo-tenant.mjs",
+    "demo:setup": "node scripts/setup-demo-user.mjs",
     "dev": "next dev",
     "lint": "eslint .",
     "smoke:supabase": "node scripts/smoke-test-supabase.mjs",

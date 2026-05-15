@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 
 import { RelationMapClient } from "@/components/workspace/relation-map-client"
 import { WorkspaceShell } from "@/components/workspace/workspace-shell"
-import { getCurrentUser } from "@/lib/auth"
+import { getCurrentUser, getCurrentProfile } from "@/lib/auth"
 import { getRelationMapData } from "@/lib/actions"
 
 interface Props {
@@ -17,7 +17,10 @@ export default async function RelationMapPage({ params }: Props) {
   }
 
   const { orderNo } = await params
-  const data = await getRelationMapData(orderNo)
+  const [data, profile] = await Promise.all([
+    getRelationMapData(orderNo),
+    getCurrentProfile(),
+  ])
 
   if (!data) {
     redirect("/orders")
@@ -31,7 +34,7 @@ export default async function RelationMapPage({ params }: Props) {
       title="Relation Map"
       userEmail={user.email ?? null}
     >
-      <RelationMapClient data={data} />
+      <RelationMapClient data={data} userRole={profile?.role ?? "designer"} />
     </WorkspaceShell>
   )
 }

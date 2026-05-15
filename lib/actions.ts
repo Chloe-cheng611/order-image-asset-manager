@@ -1,6 +1,14 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import {
+  assertDemoQuotaForAsset,
+  assertDemoQuotaForCandidate,
+  assertDemoQuotaForLink,
+  assertDemoQuotaForOrder,
+  assertDemoUploadFileSize,
+  type DemoGuardClient,
+} from "@/lib/demo-guard"
 import { getIntlLocale } from "@/lib/i18n"
 import { getRequestLocale } from "@/lib/i18n/server"
 import { revalidatePath } from "next/cache"
@@ -474,56 +482,46 @@ export async function addLink(
   groupName?: string
 ): Promise<{ success: boolean; error?: string; link?: Link }> {
   const supabase = await createClient()
-  
-  // Get target order by order_no
-  const { data: targetOrder, error: targetError } = await supabase
-    .from("orders")
-    .select("id, order_no, title")
-    .eq("order_no", targetOrderNo)
-    .single()
-  
-  if (targetError || !targetOrder) {
-    return { success: false, error: "Target order not found" }
+
+  const quota = await assertDemoQuotaForOrder(supabase as unknown as DemoGuardClient, sourceOrderId, "link.mutate", 1, {
+    target_order_no: targetOrderNo,
+    link_type: linkType,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error }
   }
-  
-  // Check if link already exists
-  const { data: existing } = await supabase
-    .from("order_links")
-    .select("id")
-    .eq("source_order_id", sourceOrderId)
-    .eq("target_order_id", targetOrder.id)
-    .eq("link_type", linkType)
-    .single()
-  
-  if (existing) {
-    return { success: false, error: `${targetOrderNo} is already in the ${linkType.toUpperCase()} column.` }
+
+  const { data, error } = await supabase.rpc("create_link_with_audit", {
+    p_source_order_id: sourceOrderId,
+    p_target_order_no: targetOrderNo,
+    p_link_type: linkType,
+    p_group_name: groupName ?? null,
+    p_note: null,
+  })
+
+  if (error) {
+    if (error.message.includes("Permission denied")) {
+      return { success: false, error: "リンクを追加する権限がありません（producer / manager / admin のみ）" }
+    }
+    if (error.message.includes("Duplicate link")) {
+      return { success: false, error: `${targetOrderNo} は既に登録されています` }
+    }
+    if (error.message.includes("not found")) {
+      return { success: false, error: "対象の注文が見つかりません" }
+    }
+    if (error.message.includes("Self link")) {
+      return { success: false, error: "自分自身へのリンクは作成できません" }
+    }
+    return { success: false, error: error.message }
   }
-  
-  // Insert the link
-  const { data: newLink, error: insertError } = await supabase
-    .from("order_links")
-    .insert({
-      source_order_id: sourceOrderId,
-      target_order_id: targetOrder.id,
-      link_type: linkType,
-      group_name: groupName || null,
-      source: "manual",
-    })
-    .select("id")
-    .single()
-  
-  if (insertError || !newLink) {
-    return { success: false, error: "Failed to add link" }
-  }
-  
+
   revalidatePath("/")
-  
   return {
     success: true,
     link: {
-      id: newLink.id,
-      orderNo: safeText(targetOrder.order_no, targetOrder.id),
-      title: safeText(targetOrder.title, "Untitled order"),
+      id: (data as { link_id: string }).link_id,
+      orderNo: targetOrderNo,
+      title: targetOrderNo,
       group: groupName,
     },
   }
@@ -531,16 +529,23 @@ export async function addLink(
 
 export async function removeLink(linkId: string): Promise<{ success: boolean; error?: string }> {
   const supabase = await createClient()
-  
-  const { error } = await supabase
-    .from("order_links")
-    .update({ deleted_at: new Date().toISOString() })
-    .eq("id", linkId)
-  
-  if (error) {
-    return { success: false, error: "Failed to remove link" }
+
+  const quota = await assertDemoQuotaForLink(supabase as unknown as DemoGuardClient, linkId, "link.mutate")
+  if (!quota.success) {
+    return { success: false, error: quota.error }
   }
-  
+
+  const { error } = await supabase.rpc("remove_link_with_audit", {
+    p_link_id: linkId,
+  })
+
+  if (error) {
+    if (error.message.includes("Permission denied")) {
+      return { success: false, error: "リンクを削除する権限がありません（producer / manager / admin のみ）" }
+    }
+    return { success: false, error: error.message }
+  }
+
   revalidatePath("/")
   return { success: true }
 }
@@ -662,6 +667,13 @@ export async function resolveCandidate(
     return { success: false, error: "Invalid candidate status", code: "invalid_status" }
   }
 
+  const quota = await assertDemoQuotaForCandidate(supabase as unknown as DemoGuardClient, candidateId, "candidate.resolve", 1, {
+    status: normalizedStatus,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error, code: "demo_quota" }
+  }
+
   const { data, error } = await supabase.rpc("resolve_candidate", {
     p_candidate_id: candidateId,
     p_status: normalizedStatus,
@@ -731,6 +743,26 @@ export async function uploadImageAsset(
   
   const filename = file.name
   const storagePath = `${orderId}/${Date.now()}-${filename}`
+
+  const fileSizeGuard = await assertDemoUploadFileSize(supabase as unknown as DemoGuardClient, orderId, file.size)
+  if (!fileSizeGuard.success) {
+    return { success: false, error: fileSizeGuard.error }
+  }
+
+  const countQuota = await assertDemoQuotaForOrder(supabase as unknown as DemoGuardClient, orderId, "asset.upload", 1, {
+    filename,
+    size: file.size,
+  })
+  if (!countQuota.success) {
+    return { success: false, error: countQuota.error }
+  }
+
+  const bytesQuota = await assertDemoQuotaForOrder(supabase as unknown as DemoGuardClient, orderId, "asset.upload_bytes", file.size, {
+    filename,
+  })
+  if (!bytesQuota.success) {
+    return { success: false, error: bytesQuota.error }
+  }
   
   // Upload to storage
   const { error: uploadError } = await supabase.storage
@@ -813,6 +845,13 @@ export async function updateImageAssetMeta(
 
   if (currentAssetError || !currentAsset) {
     return { success: false, error: "Asset not found" }
+  }
+
+  const quota = await assertDemoQuotaForAsset(supabase as unknown as DemoGuardClient, assetId, "asset.update_metadata", 1, {
+    filename: currentAsset.filename,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error }
   }
 
   const { data: order, error: orderError } = await supabase
@@ -949,6 +988,11 @@ export async function setHeroImage(assetId: string): Promise<AssetWorkflowAction
     return { success: false, error: "Authentication required" }
   }
 
+  const quota = await assertDemoQuotaForAsset(supabase as unknown as DemoGuardClient, assetId, "asset.set_hero")
+  if (!quota.success) {
+    return { success: false, error: quota.error }
+  }
+
   const { data: rpcData, error: rpcError } = await supabase.rpc("set_hero_image", {
     p_asset_id: assetId,
   }).single()
@@ -999,6 +1043,13 @@ export async function reviewImageAsset(
   const normalizedReviewStatus = normalizeAssetReviewStatus(reviewStatus)
   if (normalizedReviewStatus === "pending") {
     return { success: false, error: "Invalid review status" }
+  }
+
+  const quota = await assertDemoQuotaForAsset(supabase as unknown as DemoGuardClient, assetId, "asset.review", 1, {
+    status: normalizedReviewStatus,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error }
   }
 
   const { data: rpcData, error: rpcError } = await supabase.rpc("review_image_asset", {
@@ -1474,6 +1525,13 @@ export async function submitAssetReview(input: {
 }>> {
   const supabase = await createClient()
   const intlLocale = await getFormattingLocale()
+  const quota = await assertDemoQuotaForAsset(supabase as unknown as DemoGuardClient, input.assetId, "review.submit", 1, {
+    judgment: input.judgment,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error, code: "demo_quota" }
+  }
+
   const { data: rpcData, error: rpcError } = await supabase.rpc("submit_asset_review", {
     p_asset_id: input.assetId,
     p_judgment: input.judgment,

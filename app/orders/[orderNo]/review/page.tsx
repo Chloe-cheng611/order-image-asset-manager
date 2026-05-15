@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 
 import { ReviewQueueClient } from "@/components/workspace/review-queue-client"
 import { WorkspaceShell } from "@/components/workspace/workspace-shell"
-import { getCurrentUser } from "@/lib/auth"
+import { getCurrentUser, getCurrentProfile } from "@/lib/auth"
 import { getReviewQueueData } from "@/lib/actions"
 
 interface Props {
@@ -17,7 +17,10 @@ export default async function ReviewQueuePage({ params }: Props) {
   }
 
   const { orderNo } = await params
-  const data = await getReviewQueueData(orderNo)
+  const [data, profile] = await Promise.all([
+    getReviewQueueData(orderNo),
+    getCurrentProfile(),
+  ])
 
   if (!data) {
     redirect("/orders")
@@ -31,7 +34,7 @@ export default async function ReviewQueuePage({ params }: Props) {
       title="Review Queue"
       userEmail={user.email ?? null}
     >
-      <ReviewQueueClient data={data} />
+      <ReviewQueueClient data={data} userRole={profile?.role ?? "designer"} />
     </WorkspaceShell>
   )
 }

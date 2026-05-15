@@ -118,6 +118,11 @@ export interface ProfileSummary {
   displayName: string
   role: ProfileRole
   avatarUrl?: string | null
+  tenantId?: string | null
+  tenantName?: string | null
+  tenantMode?: "normal" | "read_only" | "closed" | null
+  isDemoUser?: boolean
+  isDemoTenant?: boolean
 }
 
 export interface AssetReview {

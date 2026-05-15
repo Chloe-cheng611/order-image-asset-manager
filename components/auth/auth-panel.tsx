@@ -21,6 +21,7 @@ export function AuthPanel() {
   const [infoMessage, setInfoMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+  const [isDemoPending, startDemoTransition] = useTransition()
 
   const callbackError = searchParams.get("error")
   const callbackMessage = searchParams.get("message")
@@ -71,6 +72,24 @@ export function AuthPanel() {
       }
 
       router.replace("/")
+      router.refresh()
+    })
+  }
+
+  const handleDemoLogin = () => {
+    setInfoMessage(null)
+    setErrorMessage(null)
+
+    startDemoTransition(async () => {
+      const response = await fetch("/api/auth/demo", { method: "POST" })
+      const result = (await response.json()) as { success?: boolean; error?: string; redirectTo?: string }
+
+      if (!response.ok || !result.success) {
+        setErrorMessage(result.error ?? "Demo login failed")
+        return
+      }
+
+      router.replace(result.redirectTo ?? "/orders")
       router.refresh()
     })
   }
@@ -203,6 +222,24 @@ export function AuthPanel() {
                 {messages.auth.panel.verifyCode}
               </Button>
             </form>
+          </div>
+
+          <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-slate-950">Portfolio demo</p>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Enter a sandbox workspace with seeded orders, reviews, relations, and rate-limited write actions.
+              </p>
+            </div>
+            <Button
+              className="mt-4 h-11 w-full rounded-xl bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+              disabled={isDemoPending}
+              onClick={handleDemoLogin}
+              type="button"
+            >
+              {isDemoPending ? <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white/80" /> : <ShieldCheck className="h-4 w-4" />}
+              Try Demo
+            </Button>
           </div>
         </div>
       </section>

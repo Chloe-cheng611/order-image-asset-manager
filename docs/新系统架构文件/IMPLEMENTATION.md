@@ -416,7 +416,7 @@ Relation Map 和 Activity Log 可以随后，但文档和 schema 要先留好接
 
 ## 17. 明确不要做
 
-这些会扩大风险，不进入 V2 初版：
+这些会扩大风险，不进入 V2 初版。当前版本的完整边界以 `NEXT_EXPANSION_TODO.md` 为准；其中「多 tenant」已经因为 Portfolio Demo Guard 被改判定为轻量实现，但不扩张为开放 SaaS。
 
 - 重建项目。
 - 换 UI 框架。
@@ -424,4 +424,4 @@ Relation Map 和 Activity Log 可以随后，但文档和 schema 要先留好接
 - 重命名 `audit_logs` 为 `activity_log`。
 - 更换 Storage bucket。
 - 一次性引入所有原文档依赖。
-- 一次性实现评论、通知、多租户、AI worker。
+- 一次性实现评论、通知、完整 workspace SaaS、AI worker。

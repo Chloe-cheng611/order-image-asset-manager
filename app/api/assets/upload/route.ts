@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 
+import { assertDemoQuotaForOrder, assertDemoUploadFileSize, type DemoGuardClient } from "@/lib/demo-guard"
 import { createClient } from "@/lib/supabase/server"
 import type { AuditLogEntry, ImageAsset, Order } from "@/lib/types"
 
@@ -54,6 +55,7 @@ async function calculateAssetStatus(
 
 export async function POST(request: Request) {
   const supabase = await createClient()
+  const demoGuardClient = supabase as unknown as DemoGuardClient
   const {
     data: { user },
     error: userError,
@@ -94,6 +96,26 @@ export async function POST(request: Request) {
 
   if (orderError || !order) {
     return NextResponse.json({ success: false, error: "Order not found." }, { status: 404 })
+  }
+
+  const fileSizeGuard = await assertDemoUploadFileSize(demoGuardClient, orderId, fileValue.size)
+  if (!fileSizeGuard.success) {
+    return NextResponse.json({ success: false, error: fileSizeGuard.error }, { status: 429 })
+  }
+
+  const countQuota = await assertDemoQuotaForOrder(demoGuardClient, orderId, "asset.upload", 1, {
+    filename: fileValue.name,
+    size: fileValue.size,
+  })
+  if (!countQuota.success) {
+    return NextResponse.json({ success: false, error: countQuota.error }, { status: 429 })
+  }
+
+  const bytesQuota = await assertDemoQuotaForOrder(demoGuardClient, orderId, "asset.upload_bytes", fileValue.size, {
+    filename: fileValue.name,
+  })
+  if (!bytesQuota.success) {
+    return NextResponse.json({ success: false, error: bytesQuota.error }, { status: 429 })
   }
 
   const assetId = crypto.randomUUID()

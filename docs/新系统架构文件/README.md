@@ -11,7 +11,9 @@
 | `API_SPEC.md` | Server Actions、Route Handler、RPC、页面 API 合同 |
 | `UI_SPEC.md` | 页面信息架构、组件职责、交互口径 |
 | `IMPLEMENTATION.md` | 分阶段实施计划、验收标准、测试策略 |
-| `系统项目管理` | 实装 log、memo、风险与下一步 |
+| `PORTFOLIO_DEMO_GUARD_TODO.md` | 作品集 demo 防滥用、quota、reset、上线护栏 |
+| `NEXT_EXPANSION_TODO.md` | 当前明确不做清单、边界改判定、下一轮扩张 TODO |
+| `系统项目管理.md` | 实装 log、memo、风险与下一步 |
 
 ## 推荐阅读顺序
 
@@ -20,7 +22,9 @@
 3. `API_SPEC.md`
 4. `UI_SPEC.md`
 5. `IMPLEMENTATION.md`
-6. `系统项目管理`
+6. `PORTFOLIO_DEMO_GUARD_TODO.md`
+7. `NEXT_EXPANSION_TODO.md`
+8. `系统项目管理.md`
 
 ## 补丁状态
 
