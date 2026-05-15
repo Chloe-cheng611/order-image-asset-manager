@@ -1,6 +1,6 @@
 "use client"
 
-import { Languages } from "lucide-react"
+import { Globe } from "lucide-react"
 
 import { useLocale } from "@/components/providers/locale-provider"
 import { cn } from "@/lib/utils"
@@ -11,34 +11,34 @@ interface LanguageSwitcherProps {
 }
 
 export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
-  const { locale, messages, setLocale } = useLocale()
+  const { locale, setLocale } = useLocale()
 
-  const options: Locale[] = ["en", "ja"]
+  const options: { value: Locale; label: string }[] = [
+    { value: "en", label: "EN" },
+    { value: "ja", label: "JA" },
+  ]
 
   return (
-    <div className={cn("ops-panel-muted flex items-center gap-2 rounded-xl px-3 py-2", className)}>
-      <div className="flex items-center gap-2 text-slate-500">
-        <Languages className="h-4 w-4" />
-        <span className="text-xs font-semibold uppercase tracking-[0.14em]">{messages.languageSwitcher.label}</span>
-      </div>
-      <div className="ml-auto flex items-center rounded-lg border border-slate-200 bg-white p-1">
-        {options.map((option) => {
-          const isActive = option === locale
-          return (
-            <button
-              key={option}
-              className={cn(
-                "ops-focus-ring rounded-md px-3 py-1.5 text-xs font-semibold transition",
-                isActive ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50",
-              )}
-              onClick={() => setLocale(option)}
-              type="button"
-            >
-              {messages.languageSwitcher[option]}
-            </button>
-          )
-        })}
-      </div>
+    <div className={cn("flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5", className)}>
+      <Globe className="ml-2 h-3.5 w-3.5 text-zinc-400" />
+      {options.map((option) => {
+        const isActive = option.value === locale
+        return (
+          <button
+            key={option.value}
+            className={cn(
+              "ops-focus-ring rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors",
+              isActive
+                ? "bg-white text-zinc-900 shadow-sm"
+                : "text-zinc-500 hover:text-zinc-700",
+            )}
+            onClick={() => setLocale(option.value)}
+            type="button"
+          >
+            {option.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
