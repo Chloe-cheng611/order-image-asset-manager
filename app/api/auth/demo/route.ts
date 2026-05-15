@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { createClient } from "@/lib/supabase/server"
+import { createRouteHandlerClient } from "@/lib/supabase/route-handler"
 
 export async function POST() {
   const email = process.env.DEMO_USER_EMAIL
@@ -16,7 +16,7 @@ export async function POST() {
     )
   }
 
-  const supabase = await createClient()
+  const supabase = await createRouteHandlerClient()
   const { error } = await supabase.auth.signInWithPassword({
     email,
     password,
