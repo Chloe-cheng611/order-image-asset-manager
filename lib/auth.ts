@@ -6,7 +6,13 @@ export async function getCurrentUser() {
   const { data: claimsData, error: claimsError } = await supabase.auth.getClaims()
 
   if (claimsError || !claimsData?.claims) {
-    return null
+    // Fallback to getUser if getClaims fails
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+    
+    if (userError || !userData?.user) {
+      return null
+    }
+    return userData.user
   }
 
   const { data: userData, error: userError } = await supabase.auth.getUser()
