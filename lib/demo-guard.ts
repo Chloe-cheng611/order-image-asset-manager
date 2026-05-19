@@ -22,6 +22,7 @@ export type DemoQuotaAction =
   | "candidate.resolve"
   | "order.mutate"
   | "asset.delete"
+  | "export.read"
 
 function friendlyQuotaError(message: string) {
   if (message.includes("Demo upload file is too large")) {
@@ -44,6 +45,7 @@ function friendlyQuotaError(message: string) {
     if (message.includes("candidate_mutation_per_day")) return "Demo candidate quota is used up for today."
     if (message.includes("asset_metadata_per_day")) return "Demo metadata edit quota is used up for today."
     if (message.includes("hero_mutation_per_day")) return "Demo hero-image quota is used up for today."
+    if (message.includes("export_per_day")) return "Demo export quota is used up for today."
     return "Demo quota is used up for today."
   }
 
@@ -59,6 +61,25 @@ export async function assertDemoQuotaForOrder(
 ) {
   const { error } = await supabase.rpc("assert_demo_quota_for_order", {
     p_order_id: orderId,
+    p_action: action,
+    p_weight: weight,
+    p_metadata: metadata,
+  })
+
+  if (error) {
+    return { success: false as const, error: friendlyQuotaError(error.message) }
+  }
+
+  return { success: true as const }
+}
+
+export async function assertDemoQuotaForCurrentTenant(
+  supabase: DemoGuardClient,
+  action: DemoQuotaAction,
+  weight = 1,
+  metadata: Record<string, JsonValue> = {},
+) {
+  const { error } = await supabase.rpc("assert_demo_quota_for_current_tenant", {
     p_action: action,
     p_weight: weight,
     p_metadata: metadata,

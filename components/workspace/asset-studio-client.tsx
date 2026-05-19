@@ -9,23 +9,26 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Download,
   ImageIcon,
   Info,
   RotateCcw,
   Save,
+  Send,
   Star,
   Upload,
   X,
 } from "lucide-react"
 
 import { AssetUploadDialog } from "@/components/assets/asset-upload-dialog"
+import { SavedViewControls } from "@/components/workspace/saved-view-controls"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh"
-import { setHeroImage, updateImageAssetMeta } from "@/lib/actions"
+import { batchUpdateImageAssets, exportAssetStudioCsv, setHeroImage, updateImageAssetMeta } from "@/lib/actions"
 import { cn } from "@/lib/utils"
-import type { AssetRole, AssetStudioData, AuditLogEntry, ImageAsset, Order } from "@/lib/types"
+import type { AssetRole, AssetStudioData, AuditLogEntry, ImageAsset, JsonValue, Order } from "@/lib/types"
 
 type FilterKey = "all" | "hero" | "pending" | "rejected"
 type DetailTab = "detail" | "meta" | "history"
@@ -58,17 +61,28 @@ function fmtDate(d?: string | null): string {
   return `${dt.getFullYear()}/${String(dt.getMonth() + 1).padStart(2, "0")}/${String(dt.getDate()).padStart(2, "0")} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`
 }
 
+function downloadCsv(filename: string, content: string) {
+  const blob = new Blob([content], { type: "text/csv;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 // ── Detail panel (right column) ─────────────────────────────────
 
 interface DetailPanelProps {
   asset: ImageAsset
+  auditLogs: AuditLogEntry[]
   allAssets: ImageAsset[]
   orderNo: string
   onNavigate: (id: string) => void
   onUpdated: (payload: { asset: ImageAsset; assetStatus: Order["assetStatus"]; auditLogEntry: AuditLogEntry }) => void
 }
 
-function AssetDetailPanel({ asset, allAssets, orderNo, onNavigate, onUpdated }: DetailPanelProps) {
+function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, onUpdated }: DetailPanelProps) {
   const { toast } = useToast()
   const [tab, setTab] = useState<DetailTab>("detail")
   const [isPending, startTransition] = useTransition()
@@ -370,16 +384,34 @@ function AssetDetailPanel({ asset, allAssets, orderNo, onNavigate, onUpdated }: 
         )}
 
         {tab === "history" && (
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <Info className="mb-3 h-8 w-8 text-zinc-200" />
-            <p className="text-sm text-zinc-500">履歴はアクティビティログで確認できます。</p>
+          <div className="space-y-3">
+            {auditLogs.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8 text-center">
+                <Info className="mb-3 h-8 w-8 text-zinc-200" />
+                <p className="text-sm text-zinc-500">このアセットの履歴はまだありません。</p>
+              </div>
+            ) : (
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                {auditLogs.map((entry) => (
+                  <div key={entry.id} className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="truncate text-xs font-semibold text-zinc-800">
+                        {entry.eventName ?? entry.type}
+                      </p>
+                      <span className="shrink-0 text-[10px] text-zinc-400">{entry.timestamp}</span>
+                    </div>
+                    {entry.details && <p className="mt-1 text-xs leading-5 text-zinc-500">{entry.details}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
             <Button
               asChild
-              className="mt-3 h-8 rounded-lg border-zinc-200 bg-white text-xs text-zinc-600 shadow-none hover:bg-zinc-50"
+              className="h-8 w-full rounded-lg border-zinc-200 bg-white text-xs text-zinc-600 shadow-none hover:bg-zinc-50"
               size="sm"
               variant="outline"
             >
-              <Link href={`/orders/${orderNo}/activity`}>アクティビティログを開く →</Link>
+              <Link href={`/orders/${orderNo}/activity?entryType=asset`}>アクティビティログを開く →</Link>
             </Button>
           </div>
         )}
@@ -396,10 +428,15 @@ interface AssetStudioClientProps {
 
 export function AssetStudioClient({ data }: AssetStudioClientProps) {
   useRealtimeRefresh("image_assets", `order_id=eq.${data.order.id}`)
+  const { toast } = useToast()
   const [assets, setAssets] = useState<ImageAsset[]>(data.assets)
+  const [assetAuditLogs, setAssetAuditLogs] = useState<AuditLogEntry[]>(data.assetAuditLogs)
   const [selectedId, setSelectedId] = useState<string | null>(data.assets[0]?.id ?? null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState<FilterKey>("all")
+  const [batchRole, setBatchRole] = useState<AssetRole>("detail")
+  const [batchTagInput, setBatchTagInput] = useState("")
+  const [isBatchPending, startBatchTransition] = useTransition()
 
   const stats = useMemo(
     () => ({
@@ -428,6 +465,9 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
   }, [assets, filter])
 
   const selectedAsset = selectedId ? (assets.find((a) => a.id === selectedId) ?? null) : null
+  const selectedAssetLogs = selectedAsset
+    ? assetAuditLogs.filter((entry) => entry.entityId === selectedAsset.id)
+    : []
 
   const handleUploaded = ({
     asset,
@@ -442,6 +482,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
 
   const handleUpdated = ({
     asset,
+    auditLogEntry,
   }: {
     asset: ImageAsset
     auditLogEntry: AuditLogEntry
@@ -454,6 +495,62 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
       }),
     )
     setSelectedId(asset.id)
+    setAssetAuditLogs((cur) => [{ ...auditLogEntry, entityId: asset.id, entityType: "image_asset" }, ...cur])
+  }
+
+  const handleBatchUpdate = (mode: "role" | "addTags" | "removeTags" | "review") => {
+    const assetIds = Array.from(selectedIds)
+    if (assetIds.length === 0 || isBatchPending) return
+    const tags = batchTagInput
+      .split(/[,\s]+/)
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+
+    if ((mode === "addTags" || mode === "removeTags") && tags.length === 0) {
+      toast({ title: "タグを入力してください", variant: "destructive" })
+      return
+    }
+
+    startBatchTransition(async () => {
+      const result = await batchUpdateImageAssets({
+        assetIds,
+        assetRole: mode === "role" ? batchRole : null,
+        addTags: mode === "addTags" ? tags : [],
+        removeTags: mode === "removeTags" ? tags : [],
+        sendToReview: mode === "review",
+      })
+
+      if (!result.success) {
+        toast({ title: "一括操作に失敗しました", description: result.error, variant: "destructive" })
+        return
+      }
+
+      const updatedById = new Map(result.data.assets.map((asset) => [asset.id, asset]))
+      setAssets((cur) => cur.map((asset) => updatedById.get(asset.id) ?? asset))
+      setSelectedIds(new Set())
+      setBatchTagInput("")
+      toast({
+        title: "一括操作を反映しました",
+        description: `${result.data.updatedCount}件のアセットを更新しました。`,
+      })
+    })
+  }
+
+  const handleExport = () => {
+    if (isBatchPending) return
+    startBatchTransition(async () => {
+      const result = await exportAssetStudioCsv(data.order.orderNo, { filter })
+      if (!result.success) {
+        toast({ title: "エクスポートできませんでした", description: result.error, variant: "destructive" })
+        return
+      }
+
+      downloadCsv(result.data.filename, result.data.content)
+      toast({
+        title: "CSVを出力しました",
+        description: `${result.data.rowCount}件${result.data.truncated ? "（上限200件）" : ""}`,
+      })
+    })
   }
 
   const toggleCheck = (id: string, e: React.MouseEvent) => {
@@ -477,6 +574,33 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       {/* ── LEFT COLUMN ── */}
       <div className="space-y-4">
+        <div className="ops-panel flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <SavedViewControls
+            className="min-w-0"
+            currentFilters={{ filter }}
+            onApply={(filters) => {
+              const next = filters.filter
+              if (next === "all" || next === "hero" || next === "pending" || next === "rejected") {
+                setFilter(next)
+              }
+            }}
+            orderNo={data.order.orderNo}
+            savedViews={data.savedViews}
+            scope="asset_studio"
+          />
+          <Button
+            className="h-8 rounded-lg border-zinc-200 bg-white px-2.5 text-xs text-zinc-600 shadow-none hover:bg-zinc-50"
+            disabled={isBatchPending}
+            onClick={handleExport}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <Download className="h-3.5 w-3.5" />
+            CSV
+          </Button>
+        </div>
+
         {/* Stats bar */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <div className="ops-panel p-3">
@@ -554,26 +678,78 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
 
           {/* Batch action bar */}
           {selectedIds.size > 0 && (
-            <div className="flex items-center gap-3 border-b border-indigo-100 bg-indigo-50 px-4 py-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50 px-4 py-2">
               <span className="text-sm font-medium text-indigo-700">{selectedIds.size}件選択中</span>
               <button
                 className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-100"
+                disabled={isBatchPending}
                 onClick={() => setSelectedIds(new Set())}
                 type="button"
               >
                 <X className="h-3 w-3" />
                 クリア
               </button>
-              <div className="ml-auto flex items-center gap-1.5">
-                {["種別を設定", "タグを追加"].map((action) => (
-                  <span
-                    key={action}
-                    className="cursor-not-allowed rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-400"
-                    title="この機能は今後対応予定です"
-                  >
-                    {action}
-                  </span>
-                ))}
+              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                <select
+                  className="h-8 rounded-lg border border-indigo-100 bg-white px-2 text-xs text-zinc-600 outline-none focus:ring-1 focus:ring-indigo-300"
+                  disabled={isBatchPending}
+                  onChange={(event) => setBatchRole(event.target.value as AssetRole)}
+                  value={batchRole}
+                >
+                  <option value="detail">詳細画像</option>
+                  <option value="lifestyle">利用シーン</option>
+                  <option value="reference">参考画像</option>
+                </select>
+                <Button
+                  className="h-8 rounded-lg bg-white px-2.5 text-xs text-indigo-700 shadow-none"
+                  disabled={isBatchPending}
+                  onClick={() => handleBatchUpdate("role")}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  種別を設定
+                </Button>
+                <input
+                  className="h-8 w-36 rounded-lg border border-indigo-100 bg-white px-2 text-xs text-zinc-600 outline-none focus:ring-1 focus:ring-indigo-300"
+                  disabled={isBatchPending}
+                  onChange={(event) => setBatchTagInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") handleBatchUpdate("addTags")
+                  }}
+                  placeholder="tag, tag2"
+                  value={batchTagInput}
+                />
+                <Button
+                  className="h-8 rounded-lg bg-white px-2.5 text-xs text-indigo-700 shadow-none"
+                  disabled={isBatchPending}
+                  onClick={() => handleBatchUpdate("addTags")}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  タグ追加
+                </Button>
+                <Button
+                  className="h-8 rounded-lg bg-white px-2.5 text-xs text-zinc-600 shadow-none"
+                  disabled={isBatchPending}
+                  onClick={() => handleBatchUpdate("removeTags")}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  タグ削除
+                </Button>
+                <Button
+                  className="h-8 rounded-lg bg-indigo-600 px-2.5 text-xs text-white shadow-none hover:bg-indigo-700"
+                  disabled={isBatchPending}
+                  onClick={() => handleBatchUpdate("review")}
+                  size="sm"
+                  type="button"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  レビューへ
+                </Button>
               </div>
             </div>
           )}
@@ -683,6 +859,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
             key={selectedAsset.id}
             allAssets={filteredAssets}
             asset={selectedAsset}
+            auditLogs={selectedAssetLogs}
             orderNo={data.order.orderNo}
             onNavigate={setSelectedId}
             onUpdated={handleUpdated}

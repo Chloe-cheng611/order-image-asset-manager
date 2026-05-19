@@ -142,6 +142,18 @@ export interface AssetReview {
   createdAt: string
 }
 
+export interface ReviewDraft {
+  id: string
+  assetId: string
+  orderId: string
+  reviewerId: string
+  judgment?: AssetReviewJudgment | null
+  reasonId?: string | null
+  reasonText?: string | null
+  commentText?: string | null
+  updatedAt: string
+}
+
 export interface RejectionReason {
   id: string
   code: string
@@ -151,6 +163,20 @@ export interface RejectionReason {
   descriptionEn?: string | null
   severity: "minor" | "major" | "blocker"
   displayOrder: number
+  tenantId?: string | null
+  isSystem?: boolean
+}
+
+export type SavedViewScope = "order_list" | "asset_studio" | "activity_log"
+
+export interface SavedView {
+  id: string
+  scope: SavedViewScope
+  orderId?: string | null
+  name: string
+  filters: Record<string, JsonValue | undefined>
+  isDefault: boolean
+  updatedAt: string
 }
 
 export interface OrderListRow extends Order {
@@ -172,6 +198,7 @@ export interface OrderListData {
   total: number
   page: number
   pageSize: number
+  savedViews: SavedView[]
   kpis: {
     pendingReview: number
     inReview: number
@@ -220,6 +247,8 @@ export interface AssetStudioData {
   order: Order
   assets: ImageAsset[]
   stats: AssetSummary
+  assetAuditLogs: AuditLogEntry[]
+  savedViews: SavedView[]
 }
 
 export interface ReviewQueueData {
@@ -241,6 +270,7 @@ export interface ReviewQueueData {
     total: number
   }
   rejectionReasons: RejectionReason[]
+  reviewDrafts: ReviewDraft[]
   progress: {
     total: number
     done: number
@@ -295,4 +325,5 @@ export interface ActivityLogData {
     tagEvents: number
     orderEvents: number
   }
+  savedViews: SavedView[]
 }

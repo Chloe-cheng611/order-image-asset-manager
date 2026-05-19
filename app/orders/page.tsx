@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 
 import { WorkspaceShell } from "@/components/workspace/workspace-shell"
+import { OrderListToolbarActions } from "@/components/workspace/order-list-toolbar-actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -224,6 +225,15 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
               検索
             </Button>
           </form>
+          <OrderListToolbarActions
+            currentFilters={{
+              q: query,
+              status: lifecycleStatus,
+              reviewStatus: reviewStatus as "all" | "new" | "in_review" | "reviewed" | "blocked",
+              assetStatus: assetStatus as "all" | "missing" | "partial" | "ready",
+            }}
+            savedViews={data.savedViews}
+          />
         </div>
 
         {/* Status tabs */}

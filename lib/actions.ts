@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server"
 import {
   assertDemoQuotaForAsset,
   assertDemoQuotaForCandidate,
+  assertDemoQuotaForCurrentTenant,
   assertDemoQuotaForLink,
   assertDemoQuotaForOrder,
   assertDemoUploadFileSize,
@@ -36,7 +37,10 @@ import type {
   RelationEdge,
   RelationMapData,
   RelationNode,
+  ReviewDraft,
   ReviewQueueData,
+  SavedView,
+  SavedViewScope,
   WorkbenchData,
 } from "./types"
 
@@ -118,6 +122,26 @@ type AssetWorkflowRpcRow = {
   asset_status: string
   audit_details: string
 }
+type ReviewDraftRow = {
+  id: string
+  asset_id: string
+  order_id: string
+  reviewer_id: string
+  judgment?: string | null
+  reason_id?: string | null
+  reason_text?: string | null
+  comment_text?: string | null
+  updated_at: string | null
+}
+type SavedViewRow = {
+  id: string
+  scope: string
+  order_id?: string | null
+  name: string
+  filters: JsonValue | null
+  is_default: boolean | null
+  updated_at: string | null
+}
 type AssetWorkflowActionResult = {
   success: boolean
   error?: string
@@ -140,6 +164,7 @@ const candidateStatuses = ["pending", "accepted", "rejected", "dismissed"] as co
 const linkTypes = ["same", "relations", "references"] as const
 const auditActions = ["added", "removed", "updated"] as const
 const auditEntryTypes = ["link", "tag", "candidate", "asset", "order", "review"] as const
+const savedViewScopes = ["order_list", "asset_studio", "activity_log"] as const
 
 function safeText(value: string | null | undefined, fallback = "") {
   return typeof value === "string" && value.trim().length > 0 ? value : fallback
@@ -207,6 +232,10 @@ function normalizeAuditAction(value: string | null | undefined): AuditLogEntry["
 
 function normalizeAuditEntryType(value: string | null | undefined): AuditLogEntry["type"] {
   return auditEntryTypes.includes(value as AuditLogEntry["type"]) ? (value as AuditLogEntry["type"]) : "order"
+}
+
+function normalizeSavedViewScope(value: string | null | undefined): SavedViewScope {
+  return savedViewScopes.includes(value as SavedViewScope) ? (value as SavedViewScope) : "order_list"
 }
 
 function formatDate(value: string | null | undefined, intlLocale: string) {
@@ -357,6 +386,40 @@ function formatAssetReview(value: JsonValue | null | undefined): AssetReview | n
     commentText: typeof row.comment_text === "string" ? row.comment_text : null,
     assetSnapshot: row.asset_snapshot,
     createdAt: typeof row.created_at === "string" ? row.created_at : "",
+  }
+}
+
+function formatReviewDraft(row: ReviewDraftRow): ReviewDraft {
+  const judgment = row.judgment && ["approved", "needs_update", "rejected", "on_hold"].includes(row.judgment)
+    ? (row.judgment as ReviewDraft["judgment"])
+    : null
+
+  return {
+    id: row.id,
+    assetId: row.asset_id,
+    orderId: row.order_id,
+    reviewerId: row.reviewer_id,
+    judgment,
+    reasonId: row.reason_id ?? null,
+    reasonText: row.reason_text ?? null,
+    commentText: row.comment_text ?? null,
+    updatedAt: row.updated_at ?? "",
+  }
+}
+
+function formatSavedView(row: SavedViewRow): SavedView {
+  const filters = row.filters && !Array.isArray(row.filters) && typeof row.filters === "object"
+    ? (row.filters as Record<string, JsonValue | undefined>)
+    : {}
+
+  return {
+    id: row.id,
+    scope: normalizeSavedViewScope(row.scope),
+    orderId: row.order_id ?? null,
+    name: row.name,
+    filters,
+    isDefault: Boolean(row.is_default),
+    updatedAt: row.updated_at ?? "",
   }
 }
 
@@ -1241,6 +1304,8 @@ function formatRejectionReason(row: Record<string, unknown>): RejectionReason {
     descriptionEn: typeof row.description_en === "string" ? row.description_en : null,
     severity: severity as RejectionReason["severity"],
     displayOrder: Number(row.display_order ?? 0),
+    tenantId: typeof row.tenant_id === "string" ? row.tenant_id : null,
+    isSystem: row.is_system !== false,
   }
 }
 
@@ -1259,6 +1324,36 @@ async function toReadResult<T>(loader: () => Promise<T | null>, notFoundMessage:
       code: "read_error",
     }
   }
+}
+
+async function getSavedViewsForScope(
+  supabase: SupabaseServerClient,
+  scope: SavedViewScope,
+  orderId?: string | null,
+): Promise<SavedView[]> {
+  let query = supabase
+    .from("saved_views")
+    .select("id, scope, order_id, name, filters, is_default, updated_at")
+    .eq("scope", scope)
+    .order("updated_at", { ascending: false })
+    .limit(20)
+
+  query = orderId ? query.eq("order_id", orderId) : query.is("order_id", null)
+
+  const { data, error } = await query
+  if (error || !data) return []
+
+  return data.map((row) => formatSavedView(row as SavedViewRow))
+}
+
+function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return ""
+  const text = typeof value === "string" ? value : JSON.stringify(value)
+  return `"${text.replaceAll('"', '""')}"`
+}
+
+function toCsv(rows: unknown[][]): string {
+  return rows.map((row) => row.map(csvCell).join(",")).join("\n")
 }
 
 // ============ V2 READ MODELS ============
@@ -1304,12 +1399,13 @@ export async function getOrderListData(input: {
     query = query.eq("asset_status", input.assetStatus)
   }
 
-  const [{ data, error, count }, { data: kpiRows }] = await Promise.all([
+  const [{ data, error, count }, { data: kpiRows }, savedViews] = await Promise.all([
     query,
     supabase
       .from("v_orders_with_summary")
       .select("review_status, asset_status, pending_candidates, needs_update_assets, rejected_assets, has_hero_image, due_at, reviewed_at, updated_at")
       .limit(1000),
+    getSavedViewsForScope(supabase, "order_list"),
   ])
 
   const rows = error || !data ? [] : data.map((row) => formatOrderListRow(row as OrderRow & Record<string, unknown>, intlLocale))
@@ -1322,6 +1418,7 @@ export async function getOrderListData(input: {
     total: count ?? rows.length,
     page,
     pageSize,
+    savedViews,
     kpis: {
       pendingReview: kpiData.filter((row) =>
         row.review_status === "new" ||
@@ -1393,6 +1490,8 @@ export async function getWorkbenchData(orderNo: string): Promise<WorkbenchData |
 }
 
 export async function getAssetStudioData(orderNo: string): Promise<AssetStudioData | null> {
+  const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
   const order = await getOrderByOrderNo(orderNo)
 
   if (!order) {
@@ -1400,11 +1499,29 @@ export async function getAssetStudioData(orderNo: string): Promise<AssetStudioDa
   }
 
   const assets = await getImageAssetsForOrder(order.id)
+  const assetIds = assets.map((asset) => asset.id)
+  const historyQuery = assetIds.length
+    ? supabase
+        .from("v_audit_logs_enriched")
+        .select("*")
+        .eq("order_id", order.id)
+        .eq("entity_type", "image_asset")
+        .in("entity_id", assetIds)
+        .order("created_at", { ascending: false })
+        .limit(200)
+    : null
+
+  const [{ data: historyRows }, savedViews] = await Promise.all([
+    historyQuery ?? Promise.resolve({ data: [] }),
+    getSavedViewsForScope(supabase, "asset_studio", order.id),
+  ])
 
   return {
     order,
     assets,
     stats: summarizeAssets(assets, order.assetStatus),
+    assetAuditLogs: (historyRows ?? []).map((row) => formatAuditLogEntry(row as AuditLogRow, intlLocale)),
+    savedViews,
   }
 }
 
@@ -1480,6 +1597,17 @@ export async function getReviewQueueData(orderNo: string, input: {
       ),
     ),
   )
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const pageAssetIds = (assetRows ?? []).map((row) => String(row.id)).filter(Boolean)
+  const { data: draftRows } = user && pageAssetIds.length
+    ? await supabase
+        .from("review_drafts")
+        .select("id, asset_id, order_id, reviewer_id, judgment, reason_id, reason_text, comment_text, updated_at")
+        .eq("reviewer_id", user.id)
+        .in("asset_id", pageAssetIds)
+    : { data: [] }
 
   const doneStatuses = new Set<ImageAsset["reviewStatus"]>(["approved", "needs_update", "rejected"])
   const roleMap = new Map<ImageAsset["assetRole"], { assetRole: ImageAsset["assetRole"]; total: number; done: number }>()
@@ -1515,6 +1643,7 @@ export async function getReviewQueueData(orderNo: string, input: {
       total: statsSource.length,
     },
     rejectionReasons: (reasonRows ?? []).map((row) => formatRejectionReason(row as Record<string, unknown>)),
+    reviewDrafts: (draftRows ?? []).map((row) => formatReviewDraft(row as ReviewDraftRow)),
     progress: {
       total: statsSource.length,
       done: statsSource.filter((row) => doneStatuses.has(normalizeAssetReviewStatus(row.review_status))).length,
@@ -1679,9 +1808,10 @@ export async function getActivityLogData(orderNo: string, input: {
     statQuery = statQuery.or(pattern)
   }
 
-  const [{ data, error, count }, { data: statRows }] = await Promise.all([
+  const [{ data, error, count }, { data: statRows }, savedViews] = await Promise.all([
     query,
     statQuery,
+    getSavedViewsForScope(supabase, "activity_log", order.id),
   ])
 
   if (error) {
@@ -1714,6 +1844,7 @@ export async function getActivityLogData(orderNo: string, input: {
       tagEvents: statsSource.filter((row) => row.entry_type === "tag").length,
       orderEvents: statsSource.filter((row) => row.entry_type === "order").length,
     },
+    savedViews,
   }
 }
 
@@ -1722,6 +1853,260 @@ export async function getActivityLogDataResult(orderNo: string, input: Parameter
 }
 
 // ============ V2 WRITE MODELS ============
+
+export async function saveSavedView(input: {
+  scope: SavedViewScope
+  name: string
+  filters: Record<string, JsonValue | undefined>
+  orderNo?: string | null
+}): Promise<ActionResult<{ savedView: SavedView }>> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser()
+
+  if (userError || !user) {
+    return { success: false, error: "Authentication required", code: "auth_required" }
+  }
+
+  const scope = normalizeSavedViewScope(input.scope)
+  const name = input.name.trim().slice(0, 80)
+  if (!name) {
+    return { success: false, error: "View name is required", code: "invalid_input" }
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("tenant_id")
+    .eq("id", user.id)
+    .single()
+
+  const tenantId = typeof profile?.tenant_id === "string" ? profile.tenant_id : null
+  if (!tenantId) {
+    return { success: false, error: "Tenant not found", code: "tenant_not_found" }
+  }
+
+  let orderId: string | null = null
+  if (input.orderNo) {
+    const { data: order, error: orderError } = await supabase
+      .from("orders")
+      .select("id")
+      .eq("order_no", input.orderNo)
+      .single()
+
+    if (orderError || !order) {
+      return { success: false, error: "Order not found", code: "order_not_found" }
+    }
+    orderId = order.id
+  }
+
+  const filters = JSON.parse(JSON.stringify(input.filters ?? {})) as Record<string, JsonValue | undefined>
+  let existingQuery = supabase
+    .from("saved_views")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("scope", scope)
+    .eq("name", name)
+    .limit(1)
+
+  existingQuery = orderId ? existingQuery.eq("order_id", orderId) : existingQuery.is("order_id", null)
+  const { data: existingRows } = await existingQuery
+  const existingId = existingRows?.[0]?.id
+  const payload = {
+    tenant_id: tenantId,
+    user_id: user.id,
+    scope,
+    order_id: orderId,
+    name,
+    filters,
+    is_default: false,
+  }
+
+  const query = existingId
+    ? supabase
+        .from("saved_views")
+        .update(payload)
+        .eq("id", existingId)
+        .select("id, scope, order_id, name, filters, is_default, updated_at")
+        .single()
+    : supabase
+        .from("saved_views")
+        .insert(payload)
+        .select("id, scope, order_id, name, filters, is_default, updated_at")
+        .single()
+
+  const { data, error } = await query
+  if (error || !data) {
+    return { success: false, error: error?.message ?? "Failed to save view", code: error?.code }
+  }
+
+  revalidatePath("/")
+  return { success: true, data: { savedView: formatSavedView(data as SavedViewRow) } }
+}
+
+export async function deleteSavedView(savedViewId: string): Promise<ActionResult<{ id: string }>> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from("saved_views")
+    .delete()
+    .eq("id", savedViewId)
+
+  if (error) {
+    return { success: false, error: error.message, code: error.code }
+  }
+
+  revalidatePath("/")
+  return { success: true, data: { id: savedViewId } }
+}
+
+export async function batchUpdateImageAssets(input: {
+  assetIds: string[]
+  assetRole?: AssetRole | null
+  addTags?: string[]
+  removeTags?: string[]
+  sendToReview?: boolean
+}): Promise<ActionResult<{
+  assets: ImageAsset[]
+  assetStatus: Order["assetStatus"]
+  updatedCount: number
+}>> {
+  const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
+  const assetIds = Array.from(new Set(input.assetIds.filter(Boolean)))
+
+  if (assetIds.length === 0) {
+    return { success: false, error: "No assets selected", code: "invalid_input" }
+  }
+
+  const quota = await assertDemoQuotaForAsset(
+    supabase as unknown as DemoGuardClient,
+    assetIds[0],
+    "asset.update_metadata",
+    assetIds.length,
+    {
+      batch_size: assetIds.length,
+      asset_role: input.assetRole ?? null,
+      send_to_review: Boolean(input.sendToReview),
+    },
+  )
+  if (!quota.success) {
+    return { success: false, error: quota.error, code: "demo_quota" }
+  }
+
+  const { data: rpcData, error: rpcError } = await supabase.rpc("batch_update_image_assets", {
+    p_asset_ids: assetIds,
+    p_asset_role: input.assetRole ?? null,
+    p_add_tags: normalizeTags(input.addTags),
+    p_remove_tags: normalizeTags(input.removeTags),
+    p_review_status: input.sendToReview ? "pending" : null,
+  })
+
+  if (rpcError || !rpcData || Array.isArray(rpcData) || typeof rpcData !== "object") {
+    return { success: false, error: rpcError?.message ?? "Failed to update assets", code: rpcError?.code }
+  }
+
+  const payload = rpcData as Record<string, JsonValue | undefined>
+  const updatedIds = Array.isArray(payload.asset_ids) ? payload.asset_ids.map(String) : assetIds
+  const assets = (await Promise.all(updatedIds.map((id) => getImageAssetForClient(supabase, id, intlLocale))))
+    .filter((asset): asset is ImageAsset => Boolean(asset))
+
+  revalidatePath("/")
+  return {
+    success: true,
+    data: {
+      assets,
+      assetStatus: normalizeAssetStatus(typeof payload.asset_status === "string" ? payload.asset_status : null),
+      updatedCount: typeof payload.updated_count === "number" ? payload.updated_count : assets.length,
+    },
+  }
+}
+
+export async function saveReviewDraft(input: {
+  assetId: string
+  judgment?: AssetReviewJudgment | null
+  reasonId?: string | null
+  reasonText?: string | null
+  commentText?: string | null
+}): Promise<ActionResult<{ draftId: string }>> {
+  const supabase = await createClient()
+  const quota = await assertDemoQuotaForAsset(supabase as unknown as DemoGuardClient, input.assetId, "asset.update_metadata", 1, {
+    draft: true,
+    judgment: input.judgment ?? null,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error, code: "demo_quota" }
+  }
+
+  const { data, error } = await supabase.rpc("save_review_draft", {
+    p_asset_id: input.assetId,
+    p_judgment: input.judgment ?? null,
+    p_reason_id: input.reasonId ?? null,
+    p_reason_text: input.reasonText ?? null,
+    p_comment_text: input.commentText ?? null,
+  })
+
+  if (error || !data) {
+    return { success: false, error: error?.message ?? "Failed to save review draft", code: error?.code }
+  }
+
+  revalidatePath("/")
+  return { success: true, data: { draftId: String(data) } }
+}
+
+export async function createRejectionReasonTemplate(input: {
+  labelJa: string
+  labelEn?: string
+  descriptionJa?: string
+  severity?: RejectionReason["severity"]
+}): Promise<ActionResult<{ reason: RejectionReason }>> {
+  const supabase = await createClient()
+  const quota = await assertDemoQuotaForCurrentTenant(supabase as unknown as DemoGuardClient, "asset.update_metadata", 1, {
+    template: true,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error, code: "demo_quota" }
+  }
+
+  const { data: reasonId, error: rpcError } = await supabase.rpc("create_rejection_reason_template", {
+    p_label_ja: input.labelJa.trim(),
+    p_label_en: input.labelEn?.trim() || null,
+    p_description_ja: input.descriptionJa?.trim() || null,
+    p_severity: input.severity ?? "major",
+  })
+
+  if (rpcError || !reasonId) {
+    return { success: false, error: rpcError?.message ?? "Failed to create template", code: rpcError?.code }
+  }
+
+  const { data: reason, error: reasonError } = await supabase
+    .from("rejection_reasons")
+    .select("*")
+    .eq("id", String(reasonId))
+    .single()
+
+  if (reasonError || !reason) {
+    return { success: false, error: reasonError?.message ?? "Template was created but could not be loaded" }
+  }
+
+  revalidatePath("/")
+  return { success: true, data: { reason: formatRejectionReason(reason as Record<string, unknown>) } }
+}
+
+export async function deactivateRejectionReasonTemplate(reasonId: string): Promise<ActionResult<{ id: string }>> {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("set_rejection_reason_template_active", {
+    p_reason_id: reasonId,
+    p_is_active: false,
+  })
+
+  if (error) {
+    return { success: false, error: error.message, code: error.code }
+  }
+
+  revalidatePath("/")
+  return { success: true, data: { id: reasonId } }
+}
 
 export async function submitAssetReview(input: {
   assetId: string
@@ -1789,6 +2174,155 @@ export async function submitAssetReview(input: {
         entityType: "image_asset",
         entityId: asset.id,
       },
+    },
+  }
+}
+
+export async function exportOrderListCsv(input: {
+  query?: string
+  status?: string
+  reviewStatus?: Order["reviewStatus"] | "all"
+  assetStatus?: Order["assetStatus"] | "all"
+}): Promise<ActionResult<{ filename: string; content: string; rowCount: number; truncated: boolean }>> {
+  const supabase = await createClient()
+  const quota = await assertDemoQuotaForCurrentTenant(supabase as unknown as DemoGuardClient, "export.read", 1, {
+    scope: "order_list",
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error, code: "demo_quota" }
+  }
+
+  const data = await getOrderListData({ ...input, page: 1, pageSize: 200 })
+  const rows = [
+    ["Order No", "Title", "Lifecycle", "Review Status", "Asset Status", "Assets", "Pending", "Needs Update", "Rejected", "Assignee", "Updated"],
+    ...data.orders.map((order) => [
+      order.orderNo,
+      order.title,
+      order.status,
+      order.reviewStatus ?? "",
+      order.assetStatus,
+      order.totalAssets,
+      order.pendingAssets,
+      order.needsUpdateAssets,
+      order.rejectedAssets,
+      order.assignee?.displayName ?? "",
+      order.updatedDate,
+    ]),
+  ]
+
+  return {
+    success: true,
+    data: {
+      filename: `orders-${new Date().toISOString().slice(0, 10)}.csv`,
+      content: toCsv(rows),
+      rowCount: data.orders.length,
+      truncated: data.total > data.orders.length,
+    },
+  }
+}
+
+export async function exportAssetStudioCsv(orderNo: string, input: {
+  filter?: "all" | "hero" | "pending" | "rejected"
+} = {}): Promise<ActionResult<{ filename: string; content: string; rowCount: number; truncated: boolean }>> {
+  const order = await getOrderByOrderNo(orderNo)
+  if (!order) {
+    return { success: false, error: "Order not found", code: "order_not_found" }
+  }
+
+  const supabase = await createClient()
+  const quota = await assertDemoQuotaForOrder(supabase as unknown as DemoGuardClient, order.id, "export.read", 1, {
+    scope: "asset_studio",
+    order_no: orderNo,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error, code: "demo_quota" }
+  }
+
+  const data = await getAssetStudioData(orderNo)
+  if (!data) {
+    return { success: false, error: "Asset Studio data not found", code: "not_found" }
+  }
+
+  const filter = input.filter ?? "all"
+  const assets = data.assets.filter((asset) => {
+    if (filter === "hero") return asset.isHero
+    if (filter === "pending") return asset.reviewStatus === "pending"
+    if (filter === "rejected") return asset.reviewStatus === "rejected"
+    return true
+  }).slice(0, 200)
+  const rows = [
+    ["Filename", "Role", "Review Status", "Hero", "Tags", "Note", "Uploaded At", "Reviewed At", "File Size"],
+    ...assets.map((asset) => [
+      asset.filename,
+      asset.assetRole,
+      asset.reviewStatus,
+      asset.isHero ? "yes" : "no",
+      asset.tags.join("|"),
+      asset.note,
+      asset.uploadedAt ?? asset.uploadDate,
+      asset.reviewedAt ?? "",
+      asset.fileSizeBytes ?? "",
+    ]),
+  ]
+
+  return {
+    success: true,
+    data: {
+      filename: `${orderNo}-assets-${new Date().toISOString().slice(0, 10)}.csv`,
+      content: toCsv(rows),
+      rowCount: assets.length,
+      truncated: data.assets.length > assets.length,
+    },
+  }
+}
+
+export async function exportActivityLogCsv(orderNo: string, input: Parameters<typeof getActivityLogData>[1] = {}): Promise<ActionResult<{
+  filename: string
+  content: string
+  rowCount: number
+  truncated: boolean
+}>> {
+  const order = await getOrderByOrderNo(orderNo)
+  if (!order) {
+    return { success: false, error: "Order not found", code: "order_not_found" }
+  }
+
+  const supabase = await createClient()
+  const quota = await assertDemoQuotaForOrder(supabase as unknown as DemoGuardClient, order.id, "export.read", 1, {
+    scope: "activity_log",
+    order_no: orderNo,
+  })
+  if (!quota.success) {
+    return { success: false, error: quota.error, code: "demo_quota" }
+  }
+
+  const data = await getActivityLogData(orderNo, { ...input, page: 1, pageSize: 200 })
+  if (!data) {
+    return { success: false, error: "Activity log not found", code: "not_found" }
+  }
+
+  const rows = [
+    ["Created At", "Type", "Event", "Action", "Actor", "Target", "Details", "Entity Type", "Entity ID"],
+    ...data.entries.map((entry) => [
+      entry.createdAt ?? "",
+      entry.type,
+      entry.eventName ?? "",
+      entry.action,
+      entry.actorName ?? "",
+      entry.targetOrderNo,
+      entry.details ?? "",
+      entry.entityType ?? "",
+      entry.entityId ?? "",
+    ]),
+  ]
+
+  return {
+    success: true,
+    data: {
+      filename: `${orderNo}-activity-${new Date().toISOString().slice(0, 10)}.csv`,
+      content: toCsv(rows),
+      rowCount: data.entries.length,
+      truncated: data.total > data.entries.length,
     },
   }
 }

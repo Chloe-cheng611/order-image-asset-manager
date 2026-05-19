@@ -3,15 +3,17 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   CirclePause,
+  Plus,
   RotateCcw,
   Search,
+  Trash2,
   XCircle,
 } from "lucide-react"
 
@@ -22,10 +24,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh"
-import { submitAssetReview } from "@/lib/actions"
+import {
+  createRejectionReasonTemplate,
+  deactivateRejectionReasonTemplate,
+  saveReviewDraft,
+  submitAssetReview,
+} from "@/lib/actions"
 import { canReview, ROLE_LABELS as PROFILE_ROLE_LABELS } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
-import type { AssetReviewJudgment, ImageAsset, ProfileRole, ReviewQueueData } from "@/lib/types"
+import type { AssetReviewJudgment, ImageAsset, ProfileRole, RejectionReason, ReviewDraft, ReviewQueueData } from "@/lib/types"
 
 // ── constants ────────────────────────────────────────────────────
 
@@ -132,12 +139,16 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
   const router = useRouter()
   const { toast } = useToast()
   const [assets, setAssets] = useState<ImageAsset[]>(data.assets)
+  const [rejectionReasons, setRejectionReasons] = useState<RejectionReason[]>(data.rejectionReasons)
+  const [reviewDrafts, setReviewDrafts] = useState<ReviewDraft[]>(data.reviewDrafts)
   useRealtimeRefresh("image_assets", `order_id=eq.${data.order.id}`)
   const [selectedId, setSelectedId] = useState<string | null>(data.assets[0]?.id ?? null)
   const [search, setSearch] = useState(data.filters.query)
   const [pendingJudgment, setPendingJudgment] = useState<AssetReviewJudgment | null>(null)
   const [reasonId, setReasonId] = useState("")
   const [commentText, setCommentText] = useState("")
+  const [templateName, setTemplateName] = useState("")
+  const [templateSeverity, setTemplateSeverity] = useState<RejectionReason["severity"]>("major")
   const [isPending, startTransition] = useTransition()
 
   // ── computed ──
@@ -151,6 +162,8 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
   const pagedAssets = assets
 
   const selectedAsset = selectedId ? (assets.find((a) => a.id === selectedId) ?? null) : null
+  const selectedDraft = selectedId ? reviewDrafts.find((draft) => draft.assetId === selectedId) ?? null : null
+  const selectedReason = reasonId ? rejectionReasons.find((reason) => reason.id === reasonId) ?? null : null
   const selectedIdx = assets.findIndex((a) => a.id === selectedId)
   const prevAsset = selectedIdx > 0 ? assets[selectedIdx - 1] : null
   const nextAsset = selectedIdx < assets.length - 1 ? assets[selectedIdx + 1] : null
@@ -179,6 +192,19 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
     selectedAsset !== null &&
     !isPending &&
     (!needsReason || Boolean(reasonId) || Boolean(commentText.trim()))
+
+  useEffect(() => {
+    if (!selectedDraft) {
+      setPendingJudgment(null)
+      setReasonId("")
+      setCommentText("")
+      return
+    }
+
+    setPendingJudgment(selectedDraft.judgment ?? null)
+    setReasonId(selectedDraft.reasonId ?? "")
+    setCommentText(selectedDraft.commentText ?? selectedDraft.reasonText ?? "")
+  }, [selectedDraft])
 
   // ── handlers ──
   const resetFilters = () => {
@@ -225,12 +251,78 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
       setPendingJudgment(null)
       setReasonId("")
       setCommentText("")
+      setReviewDrafts((cur) => cur.filter((draft) => draft.assetId !== selectedAsset.id))
 
       toast({
         title: "判定を記録しました",
         description: `${result.data.asset.filename} → ${JUDGMENT_META[judgment].label}`,
       })
       router.refresh()
+    })
+  }
+
+  const handleSaveDraft = () => {
+    if (!selectedAsset || isPending || !canAct) return
+    startTransition(async () => {
+      const result = await saveReviewDraft({
+        assetId: selectedAsset.id,
+        judgment: pendingJudgment,
+        reasonId: reasonId || null,
+        commentText: commentText.trim() || null,
+      })
+
+      if (!result.success) {
+        toast({ title: "下書きを保存できませんでした", description: result.error, variant: "destructive" })
+        return
+      }
+
+      const draft: ReviewDraft = {
+        id: result.data.draftId,
+        assetId: selectedAsset.id,
+        orderId: data.order.id,
+        reviewerId: "",
+        judgment: pendingJudgment,
+        reasonId: reasonId || null,
+        reasonText: null,
+        commentText: commentText.trim() || null,
+        updatedAt: new Date().toISOString(),
+      }
+      setReviewDrafts((cur) => [draft, ...cur.filter((item) => item.assetId !== selectedAsset.id)])
+      toast({ title: "下書きを保存しました", description: selectedAsset.filename })
+    })
+  }
+
+  const handleCreateTemplate = () => {
+    if (!templateName.trim() || isPending || !canAct) return
+    startTransition(async () => {
+      const result = await createRejectionReasonTemplate({
+        labelJa: templateName.trim(),
+        severity: templateSeverity,
+      })
+
+      if (!result.success) {
+        toast({ title: "テンプレートを作成できませんでした", description: result.error, variant: "destructive" })
+        return
+      }
+
+      setRejectionReasons((cur) => [...cur, result.data.reason].sort((a, b) => a.displayOrder - b.displayOrder))
+      setReasonId(result.data.reason.id)
+      setTemplateName("")
+      toast({ title: "テンプレートを追加しました", description: result.data.reason.labelJa })
+    })
+  }
+
+  const handleDeactivateTemplate = () => {
+    if (!selectedReason || selectedReason.isSystem || isPending || !canAct) return
+    startTransition(async () => {
+      const result = await deactivateRejectionReasonTemplate(selectedReason.id)
+      if (!result.success) {
+        toast({ title: "テンプレートを削除できませんでした", description: result.error, variant: "destructive" })
+        return
+      }
+      setRejectionReasons((cur) => cur.filter((reason) => reason.id !== selectedReason.id))
+      setReasonId("")
+      toast({ title: "テンプレートを削除しました" })
     })
   }
 
