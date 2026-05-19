@@ -32,37 +32,16 @@ import type { ActivityLogData, AuditLogEntry } from "@/lib/types"
 
 // ─── tab ───────────────────────────────────────────────────────────────────
 
-type TabKey = "all" | "upload" | "review" | "metadata" | "link" | "comment" | "audit"
+type TabKey = ActivityLogData["filters"]["entryType"]
 
 const TAB_LABELS: Record<TabKey, string> = {
   all: "すべて",
-  upload: "アップロード",
+  asset: "アセット",
   review: "レビュー",
-  metadata: "メタデータ",
+  tag: "タグ",
   link: "関連",
-  comment: "コメント",
-  audit: "監査",
-}
-
-function matchesTab(entry: AuditLogEntry, tab: TabKey): boolean {
-  switch (tab) {
-    case "all":
-      return true
-    case "upload":
-      return entry.type === "asset" && entry.action === "added"
-    case "review":
-      return entry.type === "review"
-    case "metadata":
-      return entry.type === "tag" || (entry.type === "asset" && entry.action === "updated")
-    case "link":
-      return entry.type === "link" || entry.type === "candidate"
-    case "comment":
-      return !!(entry.metadata && typeof entry.metadata === "object" && !Array.isArray(entry.metadata) && (entry.metadata as Record<string, unknown>).comment)
-    case "audit":
-      return entry.type === "order"
-    default:
-      return true
-  }
+  candidate: "候補",
+  order: "監査",
 }
 
 // ─── event key ─────────────────────────────────────────────────────────────
@@ -179,6 +158,26 @@ function groupByDate(entries: AuditLogEntry[]): [string, AuditLogEntry[]][] {
     map.get(key)!.push(e)
   }
   return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+}
+
+function makeActivityHref(
+  orderNo: string,
+  current: ActivityLogData["filters"],
+  next: Partial<ActivityLogData["filters"]> & { page?: number },
+) {
+  const query = new URLSearchParams()
+  const merged = { ...current, ...next }
+
+  if (merged.query) query.set("q", merged.query)
+  if (merged.entryType && merged.entryType !== "all") query.set("entryType", merged.entryType)
+  if (merged.eventName) query.set("eventName", merged.eventName)
+  if (merged.actorName) query.set("actorName", merged.actorName)
+  if (merged.dateFrom) query.set("dateFrom", merged.dateFrom)
+  if (merged.dateTo) query.set("dateTo", merged.dateTo)
+  if (next.page && next.page > 1) query.set("page", String(next.page))
+
+  const suffix = query.toString()
+  return suffix ? `/orders/${orderNo}/activity?${suffix}` : `/orders/${orderNo}/activity`
 }
 
 // ─── Before / After table ──────────────────────────────────────────────────
@@ -395,39 +394,26 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
   const router = useRouter()
   useRealtimeRefresh("audit_logs", `order_id=eq.${data.order.id}`)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [tab, setTab] = useState<TabKey>("all")
   const [search, setSearch] = useState(initialQuery)
+  const [actorName, setActorName] = useState(data.filters.actorName)
+  const [dateFrom, setDateFrom] = useState(data.filters.dateFrom)
+  const [dateTo, setDateTo] = useState(data.filters.dateTo)
   const [showFilters, setShowFilters] = useState(false)
 
   const entries = data.entries
+  const tab = data.filters.entryType
 
-  const filteredEntries = useMemo(
-    () => entries.filter((e) => matchesTab(e, tab)),
-    [entries, tab],
-  )
+  const grouped = useMemo(() => groupByDate(entries), [entries])
 
-  const grouped = useMemo(() => groupByDate(filteredEntries), [filteredEntries])
-
-  const tabCounts = useMemo(() => {
-    const c: Record<TabKey, number> = {
-      all: entries.length,
-      upload: 0,
-      review: 0,
-      metadata: 0,
-      link: 0,
-      comment: 0,
-      audit: 0,
-    }
-    for (const e of entries) {
-      if (matchesTab(e, "upload")) c.upload++
-      if (matchesTab(e, "review")) c.review++
-      if (matchesTab(e, "metadata")) c.metadata++
-      if (matchesTab(e, "link")) c.link++
-      if (matchesTab(e, "comment")) c.comment++
-      if (matchesTab(e, "audit")) c.audit++
-    }
-    return c
-  }, [entries])
+  const tabCounts: Record<TabKey, number> = {
+    all: data.total,
+    asset: data.stats.assetEvents,
+    review: data.stats.reviewEvents,
+    tag: data.stats.tagEvents,
+    link: data.stats.linkEvents,
+    candidate: data.stats.candidateEvents,
+    order: data.stats.orderEvents,
+  }
 
   const selectedEntry = useMemo(
     () => entries.find((e) => e.id === selectedId) ?? null,
@@ -438,7 +424,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
     { label: "今日のアクティビティ", value: data.stats.totalEvents },
     { label: "レビュー関連", value: data.stats.reviewEvents },
     { label: "アップロード", value: data.stats.assetEvents },
-    { label: "メタデータ更新", value: tabCounts.metadata },
+    { label: "メタデータ更新", value: data.stats.tagEvents },
     { label: "関連変更", value: data.stats.linkEvents },
   ]
 
@@ -458,7 +444,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
-                  router.push(`/orders/${orderNo}/activity?q=${encodeURIComponent(search)}`)
+                  router.push(makeActivityHref(orderNo, data.filters, { query: search.trim(), page: 1 }))
                 }
               }}
             />
@@ -491,19 +477,44 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
               <span className="text-xs font-medium text-zinc-500">期間</span>
               <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600">
                 <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-                <span>開始日 〜 終了日</span>
+                <input
+                  className="w-28 bg-transparent outline-none"
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  type="date"
+                  value={dateFrom}
+                />
+                <span>〜</span>
+                <input
+                  className="w-28 bg-transparent outline-none"
+                  onChange={(e) => setDateTo(e.target.value)}
+                  type="date"
+                  value={dateTo}
+                />
               </div>
             </label>
             <label className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-zinc-500">ユーザー</span>
-              <select className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600 focus:outline-none focus:ring-1 focus:ring-indigo-300">
-                <option>すべてのユーザー</option>
-              </select>
+              <input
+                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600 focus:outline-none focus:ring-1 focus:ring-indigo-300"
+                onChange={(e) => setActorName(e.target.value)}
+                placeholder="ユーザー名"
+                value={actorName}
+              />
             </label>
             <label className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-zinc-500">イベント種別</span>
-              <select className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600 focus:outline-none focus:ring-1 focus:ring-indigo-300">
-                <option>すべて</option>
+              <select
+                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600 focus:outline-none focus:ring-1 focus:ring-indigo-300"
+                onChange={(e) =>
+                  router.push(makeActivityHref(orderNo, data.filters, { entryType: e.target.value as TabKey, page: 1 }))
+                }
+                value={tab}
+              >
+                {(Object.keys(TAB_LABELS) as TabKey[]).map((key) => (
+                  <option key={key} value={key}>
+                    {TAB_LABELS[key]}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="flex items-center gap-1.5">
@@ -518,6 +529,9 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                 type="button"
                 onClick={() => {
                   setSearch("")
+                  setActorName("")
+                  setDateFrom("")
+                  setDateTo("")
                   router.push(`/orders/${orderNo}/activity`)
                 }}
               >
@@ -526,6 +540,21 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
               </button>
               <button className="text-xs font-medium text-indigo-600 hover:text-indigo-700" type="button">
                 保存済みフィルター ▾
+              </button>
+              <button
+                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+                onClick={() =>
+                  router.push(makeActivityHref(orderNo, data.filters, {
+                    query: search.trim(),
+                    actorName: actorName.trim(),
+                    dateFrom,
+                    dateTo,
+                    page: 1,
+                  }))
+                }
+                type="button"
+              >
+                適用
               </button>
             </div>
           </div>
@@ -547,7 +576,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
         {/* tabs */}
         <div className="flex gap-0 overflow-x-auto border-b border-zinc-100 px-3 pt-1">
           {(Object.keys(TAB_LABELS) as TabKey[]).map((key) => (
-            <button
+            <Link
               key={key}
               className={[
                 "flex shrink-0 items-center gap-1.5 rounded-t px-3 py-2.5 text-sm transition-colors",
@@ -555,8 +584,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                   ? "border-b-2 border-indigo-600 font-medium text-indigo-600"
                   : "text-zinc-500 hover:text-zinc-700",
               ].join(" ")}
-              type="button"
-              onClick={() => setTab(key)}
+              href={makeActivityHref(orderNo, data.filters, { entryType: key, page: 1 })}
             >
               {TAB_LABELS[key]}
               <span
@@ -567,7 +595,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
               >
                 {tabCounts[key]}
               </span>
-            </button>
+            </Link>
           ))}
         </div>
 
@@ -659,7 +687,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
               <div className="flex justify-center px-4 py-4">
                 <Link
                   className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-600 hover:bg-zinc-50"
-                  href={`/orders/${orderNo}/activity?q=${encodeURIComponent(search)}&page=${data.page + 1}`}
+                  href={makeActivityHref(orderNo, data.filters, { query: search.trim(), page: data.page + 1 })}
                 >
                   さらに読み込む（過去のログを表示）
                   <ChevronRight className="h-4 w-4" />

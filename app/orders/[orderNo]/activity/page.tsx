@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 import { WorkspaceShell } from "@/components/workspace/workspace-shell"
 import { ActivityLogClient } from "@/components/workspace/activity-log-client"
 import { getCurrentUser } from "@/lib/auth"
-import { getActivityLogData } from "@/lib/actions"
+import { getActivityLogDataResult } from "@/lib/actions"
 
 interface Props {
   params: Promise<{ orderNo: string }>
@@ -22,9 +22,24 @@ export default async function ActivityLogPage({ params, searchParams }: Props) {
   const { orderNo } = await params
   const sp = await searchParams
   const query = getParam(sp, "q") ?? ""
+  const entryType = getParam(sp, "entryType") ?? "all"
+  const eventName = getParam(sp, "eventName") ?? ""
+  const actorName = getParam(sp, "actorName") ?? ""
+  const dateFrom = getParam(sp, "dateFrom") ?? ""
+  const dateTo = getParam(sp, "dateTo") ?? ""
   const page = Number(getParam(sp, "page") ?? 1)
 
-  const data = await getActivityLogData(orderNo, { query, page, pageSize: 50 })
+  const result = await getActivityLogDataResult(orderNo, {
+    query,
+    entryType: entryType as "all" | "link" | "tag" | "candidate" | "asset" | "order" | "review",
+    eventName,
+    actorName,
+    dateFrom,
+    dateTo,
+    page,
+    pageSize: 50,
+  })
+  const data = result.data
   if (!data) redirect("/orders")
 
   return (

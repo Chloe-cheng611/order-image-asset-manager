@@ -15,8 +15,10 @@ import { revalidatePath } from "next/cache"
 import type {
   ActionResult,
   ActivityLogData,
+  AssetRole,
   AssetReview,
   AssetReviewJudgment,
+  AssetReviewStatus,
   AssetStudioData,
   AuditLogEntry,
   Candidate,
@@ -27,6 +29,9 @@ import type {
   Order,
   OrderListData,
   OrderListRow,
+  ProfileRole,
+  ProfileSummary,
+  ReadActionResult,
   RejectionReason,
   RelationEdge,
   RelationMapData,
@@ -46,7 +51,15 @@ type OrderRow = {
   review_status?: string | null
   asset_status: string | null
   assignee_id?: string | null
+  assignee_email?: string | null
+  assignee_display_name?: string | null
+  assignee_role?: string | null
+  assignee_avatar_url?: string | null
   reviewer_id?: string | null
+  reviewer_email?: string | null
+  reviewer_display_name?: string | null
+  reviewer_role?: string | null
+  reviewer_avatar_url?: string | null
   priority?: string | null
   brand?: string | null
   season?: string | null
@@ -121,6 +134,7 @@ const assetStatuses = ["missing", "partial", "ready"] as const
 const orderReviewStatuses = ["new", "in_review", "reviewed", "blocked"] as const
 const orderPriorities = ["low", "normal", "high", "urgent"] as const
 const orderStatuses = ["active", "pending", "completed"] as const
+const profileRoles = ["designer", "reviewer", "producer", "manager", "admin"] as const
 const candidateConfidenceLevels = ["high", "medium", "low"] as const
 const candidateStatuses = ["pending", "accepted", "rejected", "dismissed"] as const
 const linkTypes = ["same", "relations", "references"] as const
@@ -169,6 +183,10 @@ function normalizeOrderPriority(value: string | null | undefined): NonNullable<O
 function normalizeOrderStatus(value: string | null | undefined): OrderStatus {
   const normalized = value?.toLowerCase()
   return orderStatuses.includes(normalized as OrderStatus) ? (normalized as OrderStatus) : "active"
+}
+
+function normalizeProfileRole(value: string | null | undefined): ProfileRole {
+  return profileRoles.includes(value as ProfileRole) ? (value as ProfileRole) : "designer"
 }
 
 function normalizeCandidateConfidence(value: string | null | undefined): Candidate["confidence"] {
@@ -224,6 +242,35 @@ function formatOrder(row: OrderRow, fallbackOrderNo: string, intlLocale: string)
     reviewedBy: row.reviewed_by ?? null,
     reviewedAt: row.reviewed_at ?? null,
     metadata: row.metadata ?? undefined,
+  }
+}
+
+function formatProfileSummaryFromColumns(
+  row: OrderRow & Record<string, unknown>,
+  prefix: "assignee" | "reviewer",
+): ProfileSummary | null {
+  const id = typeof row[`${prefix}_id`] === "string" ? row[`${prefix}_id`] : null
+
+  if (!id) {
+    return null
+  }
+
+  const emailValue = row[`${prefix}_email`]
+  const displayNameValue = row[`${prefix}_display_name`]
+  const roleValue = row[`${prefix}_role`]
+  const avatarValue = row[`${prefix}_avatar_url`]
+  const email = typeof emailValue === "string" ? emailValue : ""
+  const displayName =
+    typeof displayNameValue === "string" && displayNameValue
+      ? displayNameValue
+      : email || id
+
+  return {
+    id,
+    email,
+    displayName,
+    role: normalizeProfileRole(typeof roleValue === "string" ? roleValue : null),
+    avatarUrl: typeof avatarValue === "string" ? avatarValue : null,
   }
 }
 
@@ -1175,6 +1222,8 @@ function formatOrderListRow(row: OrderRow & Record<string, unknown>, intlLocale:
     totalLinks: Number(row.total_links ?? 0),
     pendingCandidates: Number(row.pending_candidates ?? 0),
     latestActivityAt: typeof row.latest_activity_at === "string" ? row.latest_activity_at : null,
+    assignee: formatProfileSummaryFromColumns(row, "assignee"),
+    reviewer: formatProfileSummaryFromColumns(row, "reviewer"),
   }
 }
 
@@ -1192,6 +1241,23 @@ function formatRejectionReason(row: Record<string, unknown>): RejectionReason {
     descriptionEn: typeof row.description_en === "string" ? row.description_en : null,
     severity: severity as RejectionReason["severity"],
     displayOrder: Number(row.display_order ?? 0),
+  }
+}
+
+function escapeIlike(value: string) {
+  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_").replaceAll(",", " ")
+}
+
+async function toReadResult<T>(loader: () => Promise<T | null>, notFoundMessage: string): Promise<ReadActionResult<T>> {
+  try {
+    const data = await loader()
+    return data ? { data, error: null } : { data: null, error: notFoundMessage, code: "not_found" }
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error.message : "Failed to load data",
+      code: "read_error",
+    }
   }
 }
 
@@ -1220,7 +1286,7 @@ export async function getOrderListData(input: {
 
   const keyword = input.query?.trim()
   if (keyword) {
-    const escaped = keyword.replaceAll("%", "\\%").replaceAll("_", "\\_").replaceAll(",", " ")
+    const escaped = escapeIlike(keyword)
     query = query.or(
       `order_no.ilike.%${escaped}%,title.ilike.%${escaped}%,brand.ilike.%${escaped}%,season.ilike.%${escaped}%,category.ilike.%${escaped}%`,
     )
@@ -1283,25 +1349,36 @@ export async function getOrderListData(input: {
   }
 }
 
-export async function getWorkbenchData(orderNo: string): Promise<WorkbenchData | null> {
-  const orderData = await getOrderData(orderNo)
+export async function getOrderListDataResult(input: Parameters<typeof getOrderListData>[0] = {}) {
+  return toReadResult(() => getOrderListData(input), "Order list could not be loaded")
+}
 
-  if (!orderData) {
+export async function getWorkbenchData(orderNo: string): Promise<WorkbenchData | null> {
+  const order = await getOrderByOrderNo(orderNo)
+
+  if (!order) {
     return null
   }
 
+  const [links, candidates, imageAssets, auditLog] = await Promise.all([
+    getLinksForOrder(order.id),
+    getCandidatesForOrder(order.id),
+    getImageAssetsForOrder(order.id),
+    getAuditLogForOrder(order.id),
+  ])
+
   const relationSummary: WorkbenchData["relationSummary"] = {
-    same: orderData.sameLinks.length,
-    relations: orderData.relationLinks.length,
-    references: orderData.referenceLinks.length,
-    candidates: orderData.candidates.length,
-    total: orderData.sameLinks.length + orderData.relationLinks.length + orderData.referenceLinks.length,
+    same: links.sameLinks.length,
+    relations: links.relationLinks.length,
+    references: links.referenceLinks.length,
+    candidates: candidates.length,
+    total: links.sameLinks.length + links.relationLinks.length + links.referenceLinks.length,
   }
-  const assetSummary = summarizeAssets(orderData.imageAssets, orderData.currentOrder.assetStatus)
+  const assetSummary = summarizeAssets(imageAssets, order.assetStatus)
   const done = assetSummary.approved + assetSummary.needsUpdate + assetSummary.rejected
 
   return {
-    currentOrder: orderData.currentOrder,
+    currentOrder: order,
     assetSummary,
     reviewSummary: {
       pending: assetSummary.pending,
@@ -1310,8 +1387,8 @@ export async function getWorkbenchData(orderNo: string): Promise<WorkbenchData |
       total: assetSummary.total,
     },
     relationSummary,
-    recentActivity: orderData.auditLog.slice(0, 8),
-    previewAssets: orderData.imageAssets.slice(0, 6),
+    recentActivity: auditLog.slice(0, 8),
+    previewAssets: imageAssets.slice(0, 6),
   }
 }
 
@@ -1331,45 +1408,123 @@ export async function getAssetStudioData(orderNo: string): Promise<AssetStudioDa
   }
 }
 
-export async function getReviewQueueData(orderNo: string): Promise<ReviewQueueData | null> {
+export async function getReviewQueueData(orderNo: string, input: {
+  query?: string
+  status?: AssetReviewStatus | "all"
+  assetRole?: AssetRole | "all"
+  page?: number
+  pageSize?: number
+} = {}): Promise<ReviewQueueData | null> {
   const supabase = await createClient()
+  const intlLocale = await getFormattingLocale()
   const order = await getOrderByOrderNo(orderNo)
 
   if (!order) {
     return null
   }
 
-  const [{ data: reasonRows }, assets] = await Promise.all([
+  const page = Math.max(1, input.page ?? 1)
+  const pageSize = Math.min(100, Math.max(5, input.pageSize ?? 20))
+  const status = input.status ?? "all"
+  const assetRole = input.assetRole ?? "all"
+  const keyword = input.query?.trim() ?? ""
+  const from = (page - 1) * pageSize
+  const to = from + pageSize - 1
+
+  let assetQuery = supabase
+    .from("v_image_assets_with_latest_review")
+    .select("*", { count: "exact" })
+    .eq("order_id", order.id)
+    .is("deleted_at", null)
+    .order("uploaded_at", { ascending: false })
+    .range(from, to)
+
+  if (status !== "all") {
+    assetQuery = assetQuery.eq("review_status", status)
+  }
+
+  if (assetRole !== "all") {
+    assetQuery = assetQuery.eq("asset_role", assetRole)
+  }
+
+  if (keyword) {
+    const escaped = escapeIlike(keyword)
+    assetQuery = assetQuery.or(`filename.ilike.%${escaped}%,note.ilike.%${escaped}%,storage_path.ilike.%${escaped}%`)
+  }
+
+  const [{ data: reasonRows }, { data: assetRows, error: assetError, count }, { data: statRows }] = await Promise.all([
     supabase
       .from("rejection_reasons")
       .select("*")
       .eq("is_active", true)
       .order("display_order", { ascending: true }),
-    getImageAssetsForOrder(order.id),
+    assetQuery,
+    supabase
+      .from("v_image_assets_with_latest_review")
+      .select("review_status, asset_role")
+      .eq("order_id", order.id)
+      .is("deleted_at", null)
+      .limit(5000),
   ])
+
+  if (assetError) {
+    throw new Error(assetError.message)
+  }
+
+  const assets = await Promise.all(
+    (assetRows ?? []).map(async (img) =>
+      formatImageAsset(
+        img as ImageAssetRow,
+        await createSignedStorageUrl(supabase, img.storage_path),
+        intlLocale,
+      ),
+    ),
+  )
 
   const doneStatuses = new Set<ImageAsset["reviewStatus"]>(["approved", "needs_update", "rejected"])
   const roleMap = new Map<ImageAsset["assetRole"], { assetRole: ImageAsset["assetRole"]; total: number; done: number }>()
+  const statsSource = (statRows ?? []) as Array<{ review_status?: string | null; asset_role?: string | null }>
 
-  for (const asset of assets) {
-    const current = roleMap.get(asset.assetRole) ?? { assetRole: asset.assetRole, total: 0, done: 0 }
+  for (const row of statsSource) {
+    const rowRole = normalizeAssetRole(row.asset_role)
+    const rowStatus = normalizeAssetReviewStatus(row.review_status)
+    const current = roleMap.get(rowRole) ?? { assetRole: rowRole, total: 0, done: 0 }
     current.total += 1
-    if (doneStatuses.has(asset.reviewStatus)) {
+    if (doneStatuses.has(rowStatus)) {
       current.done += 1
     }
-    roleMap.set(asset.assetRole, current)
+    roleMap.set(rowRole, current)
   }
 
   return {
     order,
     assets,
+    total: count ?? assets.length,
+    page,
+    pageSize,
+    filters: {
+      query: keyword,
+      status,
+      assetRole,
+    },
+    stats: {
+      pending: statsSource.filter((row) => normalizeAssetReviewStatus(row.review_status) === "pending").length,
+      needsUpdate: statsSource.filter((row) => normalizeAssetReviewStatus(row.review_status) === "needs_update").length,
+      approved: statsSource.filter((row) => normalizeAssetReviewStatus(row.review_status) === "approved").length,
+      rejected: statsSource.filter((row) => normalizeAssetReviewStatus(row.review_status) === "rejected").length,
+      total: statsSource.length,
+    },
     rejectionReasons: (reasonRows ?? []).map((row) => formatRejectionReason(row as Record<string, unknown>)),
     progress: {
-      total: assets.length,
-      done: assets.filter((asset) => doneStatuses.has(asset.reviewStatus)).length,
+      total: statsSource.length,
+      done: statsSource.filter((row) => doneStatuses.has(normalizeAssetReviewStatus(row.review_status))).length,
       byRole: Array.from(roleMap.values()),
     },
   }
+}
+
+export async function getReviewQueueDataResult(orderNo: string, input: Parameters<typeof getReviewQueueData>[1] = {}) {
+  return toReadResult(() => getReviewQueueData(orderNo, input), "Review queue could not be loaded")
 }
 
 export async function getRelationMapData(orderNo: string): Promise<RelationMapData | null> {
@@ -1447,7 +1602,11 @@ export async function getRelationMapData(orderNo: string): Promise<RelationMapDa
 
 export async function getActivityLogData(orderNo: string, input: {
   query?: string
+  entryType?: AuditLogEntry["type"] | "all"
   eventName?: string
+  actorName?: string
+  dateFrom?: string
+  dateTo?: string
   page?: number
   pageSize?: number
 } = {}): Promise<ActivityLogData | null> {
@@ -1463,6 +1622,13 @@ export async function getActivityLogData(orderNo: string, input: {
   const pageSize = Math.min(100, Math.max(10, input.pageSize ?? 30))
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
+  const entryType = auditEntryTypes.includes(input.entryType as AuditLogEntry["type"])
+    ? (input.entryType as AuditLogEntry["type"])
+    : "all"
+  const eventName = input.eventName && input.eventName !== "all" ? input.eventName.trim() : ""
+  const actorName = input.actorName?.trim() ?? ""
+  const dateFrom = input.dateFrom?.trim() ?? ""
+  const dateTo = input.dateTo?.trim() ?? ""
 
   let query = supabase
     .from("v_audit_logs_enriched")
@@ -1471,26 +1637,58 @@ export async function getActivityLogData(orderNo: string, input: {
     .order("created_at", { ascending: false })
     .range(from, to)
 
-  if (input.eventName && input.eventName !== "all") {
-    query = query.eq("event_name", input.eventName)
+  let statQuery = supabase
+    .from("v_audit_logs_enriched")
+    .select("entry_type, event_name, actor_name, created_at")
+    .eq("order_id", order.id)
+    .limit(5000)
+
+  if (entryType !== "all") {
+    query = query.eq("entry_type", entryType)
+    statQuery = statQuery.eq("entry_type", entryType)
+  }
+
+  if (eventName) {
+    query = query.eq("event_name", eventName)
+    statQuery = statQuery.eq("event_name", eventName)
+  }
+
+  if (actorName) {
+    const escaped = escapeIlike(actorName)
+    query = query.ilike("actor_name", `%${escaped}%`)
+    statQuery = statQuery.ilike("actor_name", `%${escaped}%`)
+  }
+
+  if (dateFrom) {
+    const start = `${dateFrom}T00:00:00.000+09:00`
+    query = query.gte("created_at", start)
+    statQuery = statQuery.gte("created_at", start)
+  }
+
+  if (dateTo) {
+    const end = `${dateTo}T23:59:59.999+09:00`
+    query = query.lte("created_at", end)
+    statQuery = statQuery.lte("created_at", end)
   }
 
   const keyword = input.query?.trim()
   if (keyword) {
-    const escaped = keyword.replaceAll("%", "\\%").replaceAll("_", "\\_").replaceAll(",", " ")
-    query = query.or(`target_order_no.ilike.%${escaped}%,details.ilike.%${escaped}%,event_name.ilike.%${escaped}%`)
+    const escaped = escapeIlike(keyword)
+    const pattern = `target_order_no.ilike.%${escaped}%,details.ilike.%${escaped}%,event_name.ilike.%${escaped}%,actor_name.ilike.%${escaped}%`
+    query = query.or(pattern)
+    statQuery = statQuery.or(pattern)
   }
 
   const [{ data, error, count }, { data: statRows }] = await Promise.all([
     query,
-    supabase
-      .from("v_audit_logs_enriched")
-      .select("entry_type, event_name")
-      .eq("order_id", order.id)
-      .limit(1000),
+    statQuery,
   ])
 
-  const entries = error || !data ? [] : data.map((row) => formatAuditLogEntry(row as AuditLogRow, intlLocale))
+  if (error) {
+    throw new Error(error.message)
+  }
+
+  const entries = data ? data.map((row) => formatAuditLogEntry(row as AuditLogRow, intlLocale)) : []
   const statsSource = (statRows ?? []) as Array<{ entry_type?: string | null; event_name?: string | null }>
 
   return {
@@ -1499,14 +1697,28 @@ export async function getActivityLogData(orderNo: string, input: {
     total: count ?? entries.length,
     page,
     pageSize,
+    filters: {
+      query: keyword ?? "",
+      entryType,
+      eventName,
+      actorName,
+      dateFrom,
+      dateTo,
+    },
     stats: {
-      totalEvents: statsSource.length,
+      totalEvents: count ?? statsSource.length,
       assetEvents: statsSource.filter((row) => row.entry_type === "asset").length,
       reviewEvents: statsSource.filter((row) => row.event_name?.includes("review") || row.entry_type === "review").length,
       linkEvents: statsSource.filter((row) => row.entry_type === "link").length,
       candidateEvents: statsSource.filter((row) => row.entry_type === "candidate").length,
+      tagEvents: statsSource.filter((row) => row.entry_type === "tag").length,
+      orderEvents: statsSource.filter((row) => row.entry_type === "order").length,
     },
   }
+}
+
+export async function getActivityLogDataResult(orderNo: string, input: Parameters<typeof getActivityLogData>[1] = {}) {
+  return toReadResult(() => getActivityLogData(orderNo, input), "Activity log could not be loaded")
 }
 
 // ============ V2 WRITE MODELS ============

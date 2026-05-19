@@ -90,14 +90,14 @@ V2 已经从「单订单图片资产管理」扩张到「订单列表 + Workbenc
 
 目标：让当前页面在数据量扩大时仍然能讲得通。
 
-- [ ] Order List 改为服务端分页、搜索、状态筛选。
-- [ ] Activity Log 改为服务端分页、日期 / 用户 / 类型筛选。
-- [ ] Review Queue 支持服务端状态筛选和分页。
-- [ ] 补齐 `v_orders_with_summary` 的 assignee profile join。
-- [ ] 为常用筛选补索引：tenant + status、tenant + updated_at、order + created_at。
-- [ ] 把读取型 Server Actions 的返回格式逐步统一为 `{ data, error }`。
-- [ ] 引入 Supabase generated types，但只作为类型辅助，不重写所有 actions。
-- [ ] 清理旧 `getOrderData` 兼容路径，确认没有页面依赖旧聚合结构。
+- [x] Order List 改为服务端分页、搜索、状态筛选。
+- [x] Activity Log 改为服务端分页、日期 / 用户 / 类型筛选。
+- [x] Review Queue 支持服务端状态筛选和分页。
+- [x] 补齐 `v_orders_with_summary` 的 assignee profile join。
+- [x] 为常用筛选补索引：tenant + status、tenant + updated_at、order + created_at。
+- [x] 把读取型 Server Actions 的返回格式逐步统一为 `{ data, error }`。
+- [x] 引入 Supabase generated types，但只作为类型辅助，不重写所有 actions。
+- [x] 清理旧 `getOrderData` 兼容路径，确认没有页面依赖旧聚合结构。
 
 ### Phase 18：Asset Studio / Review Queue 产品厚度
 

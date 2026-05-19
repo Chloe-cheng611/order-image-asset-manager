@@ -1,6 +1,8 @@
 "use client"
 
 import Image from "next/image"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useMemo, useState, useTransition } from "react"
 import {
   AlertTriangle,
@@ -27,11 +29,7 @@ import type { AssetReviewJudgment, ImageAsset, ProfileRole, ReviewQueueData } fr
 
 // ── constants ────────────────────────────────────────────────────
 
-type ListFilter = "all" | "pending" | "needs_update" | "approved"
-
-const PAGE_SIZE = 20
-
-const DONE_STATUSES = new Set<ImageAsset["reviewStatus"]>(["approved", "needs_update", "rejected"])
+type ListFilter = "all" | "pending" | "needs_update" | "approved" | "rejected"
 
 const ROLE_LABELS: Record<string, string> = {
   hero: "メイン画像",
@@ -106,6 +104,23 @@ function fmtBytes(bytes?: number | null): string {
   return `${bytes} B`
 }
 
+function makeReviewHref(
+  orderNo: string,
+  current: ReviewQueueData["filters"],
+  next: Partial<ReviewQueueData["filters"]> & { page?: number },
+) {
+  const query = new URLSearchParams()
+  const merged = { ...current, ...next }
+
+  if (merged.query) query.set("q", merged.query)
+  if (merged.status && merged.status !== "all") query.set("status", merged.status)
+  if (merged.assetRole && merged.assetRole !== "all") query.set("assetRole", merged.assetRole)
+  if (next.page && next.page > 1) query.set("page", String(next.page))
+
+  const suffix = query.toString()
+  return suffix ? `/orders/${orderNo}/review?${suffix}` : `/orders/${orderNo}/review`
+}
+
 // ── main component ───────────────────────────────────────────────
 
 interface ReviewQueueClientProps {
@@ -114,76 +129,47 @@ interface ReviewQueueClientProps {
 }
 
 export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
+  const router = useRouter()
   const { toast } = useToast()
   const [assets, setAssets] = useState<ImageAsset[]>(data.assets)
   useRealtimeRefresh("image_assets", `order_id=eq.${data.order.id}`)
   const [selectedId, setSelectedId] = useState<string | null>(data.assets[0]?.id ?? null)
-  const [listFilter, setListFilter] = useState<ListFilter>("all")
-  const [roleFilter, setRoleFilter] = useState("all")
-  const [search, setSearch] = useState("")
-  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState(data.filters.query)
   const [pendingJudgment, setPendingJudgment] = useState<AssetReviewJudgment | null>(null)
   const [reasonId, setReasonId] = useState("")
   const [commentText, setCommentText] = useState("")
   const [isPending, startTransition] = useTransition()
 
   // ── computed ──
-  const stats = useMemo(
-    () => ({
-      pending: assets.filter((a) => a.reviewStatus === "pending").length,
-      needsUpdate: assets.filter((a) => a.reviewStatus === "needs_update").length,
-      approved: assets.filter((a) => a.reviewStatus === "approved").length,
-      rejected: assets.filter((a) => a.reviewStatus === "rejected").length,
-      total: assets.length,
-    }),
-    [assets],
-  )
+  const stats = data.stats
+  const listFilter = data.filters.status as ListFilter
+  const roleFilter = data.filters.assetRole
 
   const alertCount = stats.needsUpdate + stats.rejected
 
-  const filteredAssets = useMemo(() => {
-    let result = assets
-    if (listFilter === "pending") result = result.filter((a) => a.reviewStatus === "pending")
-    else if (listFilter === "needs_update") result = result.filter((a) => a.reviewStatus === "needs_update")
-    else if (listFilter === "approved") result = result.filter((a) => a.reviewStatus === "approved")
-    if (roleFilter !== "all") result = result.filter((a) => a.assetRole === roleFilter)
-    if (search) {
-      const q = search.toLowerCase()
-      result = result.filter((a) => a.filename.toLowerCase().includes(q) || a.tags.some((t) => t.toLowerCase().includes(q)))
-    }
-    return result
-  }, [assets, listFilter, roleFilter, search])
-
-  const totalPages = Math.max(1, Math.ceil(filteredAssets.length / PAGE_SIZE))
-  const pagedAssets = filteredAssets.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const totalPages = Math.max(1, Math.ceil(data.total / data.pageSize))
+  const pagedAssets = assets
 
   const selectedAsset = selectedId ? (assets.find((a) => a.id === selectedId) ?? null) : null
-  const selectedIdx = filteredAssets.findIndex((a) => a.id === selectedId)
-  const prevAsset = selectedIdx > 0 ? filteredAssets[selectedIdx - 1] : null
-  const nextAsset = selectedIdx < filteredAssets.length - 1 ? filteredAssets[selectedIdx + 1] : null
+  const selectedIdx = assets.findIndex((a) => a.id === selectedId)
+  const prevAsset = selectedIdx > 0 ? assets[selectedIdx - 1] : null
+  const nextAsset = selectedIdx < assets.length - 1 ? assets[selectedIdx + 1] : null
 
   const progress = useMemo(() => {
-    const done = assets.filter((a) => DONE_STATUSES.has(a.reviewStatus)).length
-    const roleMap = new Map<string, { total: number; done: number }>()
-    for (const asset of assets) {
-      const curr = roleMap.get(asset.assetRole) ?? { total: 0, done: 0 }
-      curr.total += 1
-      if (DONE_STATUSES.has(asset.reviewStatus)) curr.done += 1
-      roleMap.set(asset.assetRole, curr)
-    }
     return {
-      total: assets.length,
-      done,
-      pct: assets.length ? Math.round((done / assets.length) * 100) : 0,
-      byRole: Array.from(roleMap.entries())
-        .map(([role, counts]) => ({
-          role,
-          ...counts,
+      total: data.progress.total,
+      done: data.progress.done,
+      pct: data.progress.total ? Math.round((data.progress.done / data.progress.total) * 100) : 0,
+      byRole: data.progress.byRole
+        .map((counts) => ({
+          role: counts.assetRole,
+          total: counts.total,
+          done: counts.done,
           pct: counts.total ? Math.round((counts.done / counts.total) * 100) : 0,
         }))
         .sort((a, b) => b.total - a.total),
     }
-  }, [assets])
+  }, [data.progress])
 
   const canAct = canReview(userRole)
   const needsReason = pendingJudgment === "needs_update" || pendingJudgment === "rejected"
@@ -197,14 +183,11 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
   // ── handlers ──
   const resetFilters = () => {
     setSearch("")
-    setListFilter("all")
-    setRoleFilter("all")
-    setPage(1)
+    router.push(`/orders/${data.order.orderNo}/review`)
   }
 
   const handleSelectFilter = (filter: ListFilter) => {
-    setListFilter(filter)
-    setPage(1)
+    router.push(makeReviewHref(data.order.orderNo, data.filters, { status: filter, page: 1 }))
   }
 
   const handleExecute = () => {
@@ -236,7 +219,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
       setAssets((cur) => cur.map((a) => (a.id === result.data.asset.id ? result.data.asset : a)))
 
       // auto-advance to next pending
-      const nextPending = filteredAssets.find((a) => a.id !== selectedAsset.id && a.reviewStatus === "pending")
+      const nextPending = assets.find((a) => a.id !== selectedAsset.id && a.reviewStatus === "pending")
       if (nextPending) setSelectedId(nextPending.id)
 
       setPendingJudgment(null)
@@ -247,6 +230,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
         title: "判定を記録しました",
         description: `${result.data.asset.filename} → ${JUDGMENT_META[judgment].label}`,
       })
+      router.refresh()
     })
   }
 
@@ -256,6 +240,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
     { key: "pending", label: "レビュー待ち", count: stats.pending },
     { key: "needs_update", label: "差戻し", count: stats.needsUpdate },
     { key: "approved", label: "承認済み", count: stats.approved },
+    { key: "rejected", label: "却下", count: stats.rejected },
   ]
 
   return (
@@ -266,9 +251,11 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
           <Input
             className="h-9 rounded-lg border-zinc-200 pl-8 text-sm"
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setPage(1)
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                router.push(makeReviewHref(data.order.orderNo, data.filters, { query: search.trim(), page: 1 }))
+              }
             }}
             placeholder="ファイル名・タグで検索"
             value={search}
@@ -287,14 +274,14 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
             <SelectItem value="pending">レビュー待ち</SelectItem>
             <SelectItem value="needs_update">差戻し</SelectItem>
             <SelectItem value="approved">承認済み</SelectItem>
+            <SelectItem value="rejected">却下</SelectItem>
           </SelectContent>
         </Select>
 
         <Select
-          onValueChange={(v) => {
-            setRoleFilter(v)
-            setPage(1)
-          }}
+          onValueChange={(v) =>
+            router.push(makeReviewHref(data.order.orderNo, data.filters, { assetRole: v as ReviewQueueData["filters"]["assetRole"], page: 1 }))
+          }
           value={roleFilter}
         >
           <SelectTrigger className="h-9 w-[180px] rounded-lg border-zinc-200 text-sm">
@@ -318,6 +305,15 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
         >
           <RotateCcw className="h-3.5 w-3.5" />
           リセット
+        </Button>
+        <Button
+          className="h-9 rounded-lg bg-indigo-600 px-3 text-sm text-white shadow-none hover:bg-indigo-700"
+          onClick={() => router.push(makeReviewHref(data.order.orderNo, data.filters, { query: search.trim(), page: 1 }))}
+          size="sm"
+          type="button"
+        >
+          <Search className="h-3.5 w-3.5" />
+          検索
         </Button>
       </div>
 
@@ -356,7 +352,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           {/* Filter tabs */}
           <div className="flex shrink-0 border-b border-zinc-100">
             {filterTabs.map(({ key, label, count }) => (
-              <button
+              <Link
                 key={key}
                 className={cn(
                   "px-3 py-2.5 text-xs font-medium transition-colors",
@@ -364,8 +360,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                     ? "border-b-2 border-indigo-600 text-indigo-700"
                     : "text-zinc-500 hover:text-zinc-700",
                 )}
-                onClick={() => handleSelectFilter(key)}
-                type="button"
+                href={makeReviewHref(data.order.orderNo, data.filters, { status: key, page: 1 })}
               >
                 {label}
                 <span
@@ -376,7 +371,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 >
                   {count}
                 </span>
-              </button>
+              </Link>
             ))}
           </div>
 
@@ -437,44 +432,47 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           </div>
 
           {/* Pagination */}
-          {filteredAssets.length > PAGE_SIZE && (
+          {data.total > data.pageSize && (
             <div className="flex shrink-0 items-center justify-between border-t border-zinc-100 px-4 py-2">
               <p className="text-[11px] text-zinc-400">
-                {filteredAssets.length}件中 {(page - 1) * PAGE_SIZE + 1}–
-                {Math.min(page * PAGE_SIZE, filteredAssets.length)}件
+                {data.total}件中 {(data.page - 1) * data.pageSize + 1}–
+                {Math.min(data.page * data.pageSize, data.total)}件
               </p>
               <div className="flex items-center gap-1">
-                <button
-                  className="flex h-6 w-6 items-center justify-center rounded border border-zinc-200 text-zinc-500 hover:bg-zinc-50 disabled:opacity-40"
-                  disabled={page === 1}
-                  onClick={() => setPage((p) => p - 1)}
-                  type="button"
+                <Link
+                  aria-disabled={data.page === 1}
+                  className={cn(
+                    "flex h-6 w-6 items-center justify-center rounded border border-zinc-200 text-zinc-500 hover:bg-zinc-50",
+                    data.page === 1 && "pointer-events-none opacity-40",
+                  )}
+                  href={makeReviewHref(data.order.orderNo, data.filters, { page: Math.max(1, data.page - 1) })}
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
+                </Link>
                 {Array.from({ length: Math.min(5, totalPages) }, (_, i) => i + 1).map((p) => (
-                  <button
+                  <Link
                     key={p}
                     className={cn(
                       "flex h-6 w-6 items-center justify-center rounded border text-[11px]",
-                      p === page
+                      p === data.page
                         ? "border-indigo-600 bg-indigo-600 text-white"
                         : "border-zinc-200 text-zinc-600 hover:bg-zinc-50",
                     )}
-                    onClick={() => setPage(p)}
-                    type="button"
+                    href={makeReviewHref(data.order.orderNo, data.filters, { page: p })}
                   >
                     {p}
-                  </button>
+                  </Link>
                 ))}
-                <button
-                  className="flex h-6 w-6 items-center justify-center rounded border border-zinc-200 text-zinc-500 hover:bg-zinc-50 disabled:opacity-40"
-                  disabled={page === totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  type="button"
+                <Link
+                  aria-disabled={data.page === totalPages}
+                  className={cn(
+                    "flex h-6 w-6 items-center justify-center rounded border border-zinc-200 text-zinc-500 hover:bg-zinc-50",
+                    data.page === totalPages && "pointer-events-none opacity-40",
+                  )}
+                  href={makeReviewHref(data.order.orderNo, data.filters, { page: Math.min(totalPages, data.page + 1) })}
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                </Link>
               </div>
             </div>
           )}
@@ -512,9 +510,9 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                     <ChevronRight className="h-5 w-5" />
                   </button>
                 )}
-                {filteredAssets.length > 1 && (
+                {assets.length > 1 && (
                   <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-3 py-0.5 text-[11px] text-white">
-                    {selectedIdx + 1} / {filteredAssets.length}
+                    {selectedIdx + 1} / {assets.length}
                   </div>
                 )}
               </div>

@@ -3,13 +3,19 @@ import { redirect } from "next/navigation"
 import { ReviewQueueClient } from "@/components/workspace/review-queue-client"
 import { WorkspaceShell } from "@/components/workspace/workspace-shell"
 import { getCurrentUser, getCurrentProfile } from "@/lib/auth"
-import { getReviewQueueData } from "@/lib/actions"
+import { getReviewQueueDataResult } from "@/lib/actions"
 
 interface Props {
   params: Promise<{ orderNo: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
-export default async function ReviewQueuePage({ params }: Props) {
+function getParam(sp: Record<string, string | string[] | undefined>, key: string) {
+  const v = sp[key]
+  return Array.isArray(v) ? v[0] : v
+}
+
+export default async function ReviewQueuePage({ params, searchParams }: Props) {
   const user = await getCurrentUser()
 
   if (!user) {
@@ -17,10 +23,22 @@ export default async function ReviewQueuePage({ params }: Props) {
   }
 
   const { orderNo } = await params
-  const [data, profile] = await Promise.all([
-    getReviewQueueData(orderNo),
+  const sp = await searchParams
+  const query = getParam(sp, "q") ?? ""
+  const status = getParam(sp, "status") ?? "all"
+  const assetRole = getParam(sp, "assetRole") ?? "all"
+  const page = Number(getParam(sp, "page") ?? 1)
+  const [result, profile] = await Promise.all([
+    getReviewQueueDataResult(orderNo, {
+      query,
+      status: status as "all" | "pending" | "approved" | "rejected" | "needs_update",
+      assetRole: assetRole as "all" | "hero" | "detail" | "lifestyle" | "reference",
+      page,
+      pageSize: 20,
+    }),
     getCurrentProfile(),
   ])
+  const data = result.data
 
   if (!data) {
     redirect("/orders")

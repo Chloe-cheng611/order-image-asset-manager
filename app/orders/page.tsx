@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { getCurrentUser } from "@/lib/auth"
-import { getOrderListData } from "@/lib/actions"
+import { getOrderListDataResult } from "@/lib/actions"
 import { cn } from "@/lib/utils"
 import type { OrderListRow } from "@/lib/types"
 
@@ -83,17 +83,24 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
 
   const params = await searchParams
   const query = getParam(params, "q") ?? ""
+  const lifecycleStatus = getParam(params, "status") ?? "all"
   const reviewStatus = getParam(params, "reviewStatus") ?? "all"
   const assetStatus = getParam(params, "assetStatus") ?? "all"
   const page = Number(getParam(params, "page") ?? 1)
 
-  const data = await getOrderListData({
+  const result = await getOrderListDataResult({
     query,
+    status: lifecycleStatus,
     reviewStatus: reviewStatus as "all" | "new" | "in_review" | "reviewed" | "blocked",
     assetStatus: assetStatus as "all" | "missing" | "partial" | "ready",
     page,
     pageSize: 20,
   })
+  const data = result.data
+
+  if (!data) {
+    throw new Error(result.error)
+  }
 
   const totalPages = Math.max(1, Math.ceil(data.total / data.pageSize))
 
@@ -197,6 +204,16 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 placeholder="注文番号・タイトル・ブランドで検索..."
               />
             </div>
+            <select
+              className="ops-input ops-focus-ring h-9 rounded-lg px-3 text-sm"
+              defaultValue={lifecycleStatus}
+              name="status"
+            >
+              <option value="all">注文状態: すべて</option>
+              <option value="active">Active</option>
+              <option value="pending">Pending</option>
+              <option value="completed">Completed</option>
+            </select>
             <input name="reviewStatus" type="hidden" value={reviewStatus} />
             <input name="assetStatus" type="hidden" value={assetStatus} />
             <Button
@@ -377,12 +394,12 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
 
                 {/* Assignee */}
                 <TableCell>
-                  {order.assigneeId ? (
+                  {order.assignee ? (
                     <div
                       className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700"
-                      title={order.assigneeId}
+                      title={`${order.assignee.displayName} · ${order.assignee.role}`}
                     >
-                      <User className="h-3.5 w-3.5" />
+                      {order.assignee.displayName.slice(0, 1).toUpperCase() || <User className="h-3.5 w-3.5" />}
                     </div>
                   ) : (
                     <span className="text-xs text-zinc-300">—</span>

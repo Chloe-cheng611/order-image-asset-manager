@@ -88,7 +88,7 @@ try {
 
   const summaryRead = await readClient
     .from("v_orders_with_summary")
-    .select("id, order_no, total_assets, pending_candidates, latest_activity_at")
+    .select("id, order_no, total_assets, pending_candidates, latest_activity_at, assignee_display_name, reviewer_display_name")
     .limit(3)
 
   summary.v2OrderSummary = {

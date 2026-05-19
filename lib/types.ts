@@ -21,6 +21,10 @@ export type ActionResult<T> =
   | { success: true; data: T }
   | { success: false; error: string; code?: string }
 
+export type ReadActionResult<T> =
+  | { data: T; error: null }
+  | { data: null; error: string; code?: string }
+
 export interface Link {
   id: string
   orderNo: string
@@ -221,6 +225,21 @@ export interface AssetStudioData {
 export interface ReviewQueueData {
   order: Order
   assets: ImageAsset[]
+  total: number
+  page: number
+  pageSize: number
+  filters: {
+    query: string
+    status: AssetReviewStatus | "all"
+    assetRole: AssetRole | "all"
+  }
+  stats: {
+    pending: number
+    needsUpdate: number
+    approved: number
+    rejected: number
+    total: number
+  }
   rejectionReasons: RejectionReason[]
   progress: {
     total: number
@@ -259,11 +278,21 @@ export interface ActivityLogData {
   total: number
   page: number
   pageSize: number
+  filters: {
+    query: string
+    entryType: AuditLogEntry["type"] | "all"
+    eventName: string
+    actorName: string
+    dateFrom: string
+    dateTo: string
+  }
   stats: {
     totalEvents: number
     assetEvents: number
     reviewEvents: number
     linkEvents: number
     candidateEvents: number
+    tagEvents: number
+    orderEvents: number
   }
 }
