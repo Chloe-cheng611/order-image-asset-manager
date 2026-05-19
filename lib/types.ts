@@ -302,6 +302,53 @@ export interface RelationMapData {
   candidates: Candidate[]
 }
 
+export type CommentEntityType = "order" | "asset" | "review" | "link"
+export type NotificationTriggerType = "mention"
+
+export interface Comment {
+  id: string
+  orderId: string
+  entityType: CommentEntityType
+  entityId: string
+  authorId: string
+  authorEmail?: string
+  authorName?: string
+  authorAvatar?: string | null
+  content: string
+  mentionIds: string[]
+  mentionText: string[]
+  rejectionReasonId?: string | null
+  createdAt: string
+  updatedAt: string
+  deletedAt?: string | null
+}
+
+export interface CommentThread {
+  entityType: CommentEntityType
+  entityId: string
+  comments: Comment[]
+  totalCount: number
+}
+
+export interface Notification {
+  id: string
+  recipientId: string
+  triggerType: NotificationTriggerType
+  entityType: CommentEntityType
+  entityId: string
+  orderId: string
+  commentId: string
+  authorId?: string
+  authorEmail?: string
+  authorName?: string
+  authorAvatar?: string | null
+  orderNo?: string
+  orderTitle?: string
+  isRead: boolean
+  readAt?: string | null
+  createdAt: string
+}
+
 export interface ActivityLogData {
   order: Order
   entries: AuditLogEntry[]
@@ -326,4 +373,5 @@ export interface ActivityLogData {
     orderEvents: number
   }
   savedViews: SavedView[]
+  comments?: CommentThread | null
 }

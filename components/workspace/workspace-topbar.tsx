@@ -3,6 +3,7 @@ import { ChevronRight, Package } from "lucide-react"
 
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { SignOutButton } from "@/components/auth/sign-out-button"
+import { NotificationBell } from "@/components/workspace/notification-bell"
 import type { WorkspaceNavKey } from "@/components/workspace/workspace-rail"
 
 const sectionLabels: Record<WorkspaceNavKey, string> = {
@@ -53,6 +54,7 @@ export function WorkspaceTopbar({
         </nav>
 
         <div className="flex items-center gap-2">
+          <NotificationBell />
           <LanguageSwitcher className="hidden sm:flex" />
           <SignOutButton
             buttonClassName="ops-focus-ring h-8 rounded-lg border-zinc-200 bg-zinc-50 px-3 text-[12.5px] text-zinc-600 shadow-none hover:bg-zinc-100"

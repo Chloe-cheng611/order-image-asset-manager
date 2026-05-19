@@ -24,9 +24,14 @@ import type {
   AuditLogEntry,
   Candidate,
   CandidateStatus,
+  Comment,
+  CommentEntityType,
+  CommentThread,
   ImageAsset,
   JsonValue,
   Link,
+  Notification,
+  NotificationTriggerType,
   Order,
   OrderListData,
   OrderListRow,
@@ -142,6 +147,45 @@ type SavedViewRow = {
   is_default: boolean | null
   updated_at: string | null
 }
+type CommentRow = {
+  id: string
+  order_id: string
+  entity_type: string
+  entity_id: string
+  author_id: string
+  content: string
+  mention_ids: string[] | null
+  mention_text: string[] | null
+  rejection_reason_id?: string | null
+  created_at: string
+  updated_at: string
+  deleted_at?: string | null
+}
+type CommentWithAuthor = CommentRow & {
+  author_email?: string | null
+  author_display_name?: string | null
+  author_avatar_url?: string | null
+}
+type NotificationRow = {
+  id: string
+  recipient_id: string
+  trigger_type: string
+  entity_type: string
+  entity_id: string
+  order_id: string
+  comment_id: string
+  is_read: boolean
+  read_at?: string | null
+  created_at: string
+}
+type NotificationWithDetails = NotificationRow & {
+  author_id?: string
+  author_email?: string | null
+  author_display_name?: string | null
+  author_avatar_url?: string | null
+  order_no?: string
+  order_title?: string
+}
 type AssetWorkflowActionResult = {
   success: boolean
   error?: string
@@ -163,8 +207,9 @@ const candidateConfidenceLevels = ["high", "medium", "low"] as const
 const candidateStatuses = ["pending", "accepted", "rejected", "dismissed"] as const
 const linkTypes = ["same", "relations", "references"] as const
 const auditActions = ["added", "removed", "updated"] as const
-const auditEntryTypes = ["link", "tag", "candidate", "asset", "order", "review"] as const
+const auditEntryTypes = ["link", "tag", "candidate", "asset", "order", "review", "comment"] as const
 const savedViewScopes = ["order_list", "asset_studio", "activity_log"] as const
+const commentEntityTypes = ["order", "asset", "review", "link"] as const
 
 function safeText(value: string | null | undefined, fallback = "") {
   return typeof value === "string" && value.trim().length > 0 ? value : fallback
@@ -236,6 +281,51 @@ function normalizeAuditEntryType(value: string | null | undefined): AuditLogEntr
 
 function normalizeSavedViewScope(value: string | null | undefined): SavedViewScope {
   return savedViewScopes.includes(value as SavedViewScope) ? (value as SavedViewScope) : "order_list"
+}
+
+function normalizeCommentEntityType(value: string | null | undefined): CommentEntityType {
+  return commentEntityTypes.includes(value as CommentEntityType) ? (value as CommentEntityType) : "order"
+}
+
+function formatComment(row: CommentWithAuthor, intlLocale: string): Comment {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    entityType: normalizeCommentEntityType(row.entity_type),
+    entityId: row.entity_id,
+    authorId: row.author_id,
+    authorEmail: row.author_email ?? undefined,
+    authorName: row.author_display_name ?? undefined,
+    authorAvatar: row.author_avatar_url ?? undefined,
+    content: row.content,
+    mentionIds: Array.isArray(row.mention_ids) ? row.mention_ids : [],
+    mentionText: Array.isArray(row.mention_text) ? row.mention_text : [],
+    rejectionReasonId: row.rejection_reason_id ?? undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at ?? undefined,
+  }
+}
+
+function formatNotification(row: NotificationWithDetails): Notification {
+  return {
+    id: row.id,
+    recipientId: row.recipient_id,
+    triggerType: row.trigger_type as NotificationTriggerType,
+    entityType: normalizeCommentEntityType(row.entity_type),
+    entityId: row.entity_id,
+    orderId: row.order_id,
+    commentId: row.comment_id,
+    authorId: row.author_id ?? undefined,
+    authorEmail: row.author_email ?? undefined,
+    authorName: row.author_display_name ?? undefined,
+    authorAvatar: row.author_avatar_url ?? undefined,
+    orderNo: row.order_no ?? undefined,
+    orderTitle: row.order_title ?? undefined,
+    isRead: row.is_read,
+    readAt: row.read_at ?? undefined,
+    createdAt: row.created_at,
+  }
 }
 
 function formatDate(value: string | null | undefined, intlLocale: string) {
@@ -2327,15 +2417,361 @@ export async function exportActivityLogCsv(orderNo: string, input: Parameters<ty
   }
 }
 
+// ============ NOTIFICATIONS ============
+
+export async function getUnreadNotificationCount(): Promise<ReadActionResult<number>> {
+  const client = await createClient()
+
+  const { count, error } = await client
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("is_read", false)
+
+  if (error) {
+    return { data: null, error: error.message }
+  }
+
+  return { data: count || 0, error: null }
+}
+
+export async function getNotificationsForCurrentUser(
+  limit: number = 20
+): Promise<ReadActionResult<Notification[]>> {
+  const client = await createClient()
+
+  const { data, error } = await client
+    .from("notifications")
+    .select(
+      `
+      id,
+      recipient_id,
+      trigger_type,
+      entity_type,
+      entity_id,
+      order_id,
+      comment_id,
+      is_read,
+      read_at,
+      created_at,
+      comment:comment_id(author_id),
+      order:order_id(order_no, title)
+      `
+    )
+    .is("read_at", null)
+    .order("created_at", { ascending: false })
+    .limit(limit)
+
+  if (error) {
+    return { data: null, error: error.message }
+  }
+
+  // Fetch author profiles separately
+  const authorIds = (data || []).map((n: any) => n.comment?.author_id).filter(Boolean)
+  const uniqueAuthorIds = [...new Set(authorIds)]
+  let profileMap: Record<string, any> = {}
+
+  if (uniqueAuthorIds.length > 0) {
+    const { data: profiles } = await client
+      .from("profiles")
+      .select("id, email, display_name, avatar_url")
+      .in("id", uniqueAuthorIds)
+
+    if (profiles) {
+      profileMap = Object.fromEntries(profiles.map((p: any) => [p.id, p]))
+    }
+  }
+
+  const notifications = (data || [])
+    .map((row: any) => {
+      const profile = profileMap[row.comment?.author_id]
+      return {
+        id: row.id,
+        recipient_id: row.recipient_id,
+        trigger_type: row.trigger_type,
+        entity_type: row.entity_type,
+        entity_id: row.entity_id,
+        order_id: row.order_id,
+        comment_id: row.comment_id,
+        author_id: row.comment?.author_id,
+        author_email: profile?.email,
+        author_display_name: profile?.display_name,
+        author_avatar_url: profile?.avatar_url,
+        order_no: row.order?.order_no,
+        order_title: row.order?.title,
+        is_read: row.is_read,
+        read_at: row.read_at,
+        created_at: row.created_at,
+      } as NotificationWithDetails
+    })
+    .map((row) => formatNotification(row))
+
+  return { data: notifications, error: null }
+}
+
+export async function markNotificationRead(notificationId: string): Promise<ActionResult<string>> {
+  const client = await createClient()
+
+  const { error } = await client.rpc("mark_notification_read", {
+    p_notification_id: notificationId,
+  })
+
+  if (error) {
+    return { success: false, error: error.message }
+  }
+
+  return { success: true, data: notificationId }
+}
+
+export async function markAllNotificationsRead(): Promise<ActionResult<number>> {
+  const client = await createClient()
+
+  const { data, error } = await client.rpc("mark_all_notifications_read")
+
+  if (error) {
+    return { success: false, error: error.message }
+  }
+
+  return { success: true, data: data || 0 }
+}
+
+// ============ COMMENTS ============
+
+export async function getCommentsForEntity(
+  orderId: string,
+  entityType: CommentEntityType,
+  entityId: string,
+): Promise<ReadActionResult<Comment[]>> {
+  const client = await createClient()
+  const intlLocale = await getFormattingLocale()
+
+  const { data, error } = await client
+    .from("comments")
+    .select(
+      `
+      id,
+      order_id,
+      entity_type,
+      entity_id,
+      author_id,
+      content,
+      mention_ids,
+      mention_text,
+      rejection_reason_id,
+      created_at,
+      updated_at,
+      deleted_at
+      `
+    )
+    .eq("order_id", orderId)
+    .eq("entity_type", entityType)
+    .eq("entity_id", entityId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: true })
+
+  if (error) {
+    return { data: null, error: error.message }
+  }
+
+  // Fetch author profiles separately
+  const authorIds = [...new Set((data || []).map((c: any) => c.author_id))]
+  let profileMap: Record<string, any> = {}
+
+  if (authorIds.length > 0) {
+    const { data: profiles } = await client
+      .from("profiles")
+      .select("id, email, display_name, avatar_url")
+      .in("id", authorIds)
+
+    if (profiles) {
+      profileMap = Object.fromEntries(profiles.map((p: any) => [p.id, p]))
+    }
+  }
+
+  const comments = (data || [])
+    .map((row: any) => {
+      const profile = profileMap[row.author_id]
+      return {
+        id: row.id,
+        order_id: row.order_id,
+        entity_type: row.entity_type,
+        entity_id: row.entity_id,
+        author_id: row.author_id,
+        author_email: profile?.email,
+        author_display_name: profile?.display_name,
+        author_avatar_url: profile?.avatar_url,
+        content: row.content,
+        mention_ids: row.mention_ids,
+        mention_text: row.mention_text,
+        rejection_reason_id: row.rejection_reason_id,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        deleted_at: row.deleted_at,
+      } as CommentWithAuthor
+    })
+    .map((row) => formatComment(row, intlLocale))
+
+  return { data: comments, error: null }
+}
+
+export async function createComment(
+  orderId: string,
+  entityType: CommentEntityType,
+  entityId: string,
+  content: string,
+  mentionEmails: string[] = [],
+  rejectionReasonId?: string | null,
+): Promise<ActionResult<Comment>> {
+  const client = await createClient()
+  const intlLocale = await getFormattingLocale()
+
+  const { data, error } = await client.rpc("create_comment", {
+    p_order_id: orderId,
+    p_entity_type: entityType,
+    p_entity_id: entityId,
+    p_content: content,
+    p_mention_user_emails: mentionEmails || [],
+    p_rejection_reason_id: rejectionReasonId || null,
+  })
+
+  if (error) {
+    return { success: false, error: error.message }
+  }
+
+  // Fetch the created comment
+  const { data: commentData, error: fetchError } = await client
+    .from("comments")
+    .select(
+      `
+      id,
+      order_id,
+      entity_type,
+      entity_id,
+      author_id,
+      content,
+      mention_ids,
+      mention_text,
+      rejection_reason_id,
+      created_at,
+      updated_at,
+      deleted_at
+      `
+    )
+    .eq("id", data)
+    .single()
+
+  if (fetchError || !commentData) {
+    return { success: false, error: fetchError?.message || "Failed to fetch created comment" }
+  }
+
+  // Fetch author profile
+  const { data: profile } = await client
+    .from("profiles")
+    .select("id, email, display_name, avatar_url")
+    .eq("id", commentData.author_id)
+    .single()
+
+  const comment = formatComment(
+    {
+      ...commentData,
+      author_email: profile?.email,
+      author_display_name: profile?.display_name,
+      author_avatar_url: profile?.avatar_url,
+    } as CommentWithAuthor,
+    intlLocale
+  )
+
+  return { success: true, data: comment }
+}
+
+export async function updateComment(
+  commentId: string,
+  content: string,
+  mentionEmails: string[] = [],
+  rejectionReasonId?: string | null,
+): Promise<ActionResult<Comment>> {
+  const client = await createClient()
+  const intlLocale = await getFormattingLocale()
+
+  const { error } = await client.rpc("update_comment", {
+    p_comment_id: commentId,
+    p_content: content,
+    p_mention_user_emails: mentionEmails || [],
+    p_rejection_reason_id: rejectionReasonId || null,
+  })
+
+  if (error) {
+    return { success: false, error: error.message }
+  }
+
+  // Fetch the updated comment
+  const { data: commentData, error: fetchError } = await client
+    .from("comments")
+    .select(
+      `
+      id,
+      order_id,
+      entity_type,
+      entity_id,
+      author_id,
+      content,
+      mention_ids,
+      mention_text,
+      rejection_reason_id,
+      created_at,
+      updated_at,
+      deleted_at
+      `
+    )
+    .eq("id", commentId)
+    .single()
+
+  if (fetchError || !commentData) {
+    return { success: false, error: fetchError?.message || "Failed to fetch updated comment" }
+  }
+
+  // Fetch author profile
+  const { data: profile } = await client
+    .from("profiles")
+    .select("id, email, display_name, avatar_url")
+    .eq("id", commentData.author_id)
+    .single()
+
+  const comment = formatComment(
+    {
+      ...commentData,
+      author_email: profile?.email,
+      author_display_name: profile?.display_name,
+      author_avatar_url: profile?.avatar_url,
+    } as CommentWithAuthor,
+    intlLocale
+  )
+
+  return { success: true, data: comment }
+}
+
+export async function deleteComment(commentId: string): Promise<ActionResult<string>> {
+  const client = await createClient()
+
+  const { error } = await client.rpc("delete_comment", {
+    p_comment_id: commentId,
+  })
+
+  if (error) {
+    return { success: false, error: error.message }
+  }
+
+  return { success: true, data: commentId }
+}
+
 // ============ COMBINED DATA FETCH ============
 
 export async function getOrderData(orderNo: string) {
   const order = await getOrderByOrderNo(orderNo)
-  
+
   if (!order) {
     return null
   }
-  
+
   const [links, candidates, imageAssets, auditLog, allOrders] = await Promise.all([
     getLinksForOrder(order.id),
     getCandidatesForOrder(order.id),
@@ -2343,7 +2779,7 @@ export async function getOrderData(orderNo: string) {
     getAuditLogForOrder(order.id),
     getAllOrders(),
   ])
-  
+
   return {
     currentOrder: order,
     ...links,
