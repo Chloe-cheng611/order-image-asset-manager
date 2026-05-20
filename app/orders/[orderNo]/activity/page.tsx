@@ -4,6 +4,8 @@ import { WorkspaceShell } from "@/components/workspace/workspace-shell"
 import { ActivityLogClient } from "@/components/workspace/activity-log-client"
 import { getCurrentUser } from "@/lib/auth"
 import { getActivityLogDataResult } from "@/lib/actions"
+import { getMessages } from "@/lib/i18n/messages"
+import { getRequestLocale } from "@/lib/i18n/server"
 
 interface Props {
   params: Promise<{ orderNo: string }>
@@ -17,6 +19,9 @@ function getParam(sp: Record<string, string | string[] | undefined>, key: string
 
 export default async function ActivityLogPage({ params, searchParams }: Props) {
   const user = await getCurrentUser()
+  const locale = await getRequestLocale()
+  const messages = getMessages(locale)
+
   if (!user) redirect("/auth")
 
   const { orderNo } = await params
@@ -46,8 +51,8 @@ export default async function ActivityLogPage({ params, searchParams }: Props) {
     <WorkspaceShell
       active="activity"
       currentOrderNo={data.order.orderNo}
-      description="すべての操作・変更・レビュー・コミュニケーションの履歴を時系列で確認できる画面です。"
-      title="アクティビティログ"
+      description={messages.workspace.activity.description}
+      title={messages.workspace.activity.title}
       userEmail={user.email ?? null}
     >
       <ActivityLogClient data={data} initialQuery={query} orderNo={orderNo} />

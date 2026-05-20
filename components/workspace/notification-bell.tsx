@@ -15,10 +15,15 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
+import { useLocale } from "@/components/providers/locale-provider"
+import { getIntlLocale } from "@/lib/i18n"
 import type { Notification } from "@/lib/types"
 
 export function NotificationBell() {
   const router = useRouter()
+  const { locale, messages } = useLocale()
+  const notif = messages.workspace.notifications
+  const intlLocale = getIntlLocale(locale)
   const [isOpen, setIsOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [notifications, setNotifications] = useState<Notification[]>([])
@@ -118,22 +123,22 @@ export function NotificationBell() {
               {unreadCount > 9 ? "9+" : unreadCount}
             </Badge>
           )}
-          <span className="sr-only">Notifications</span>
+          <span className="sr-only">{notif.srLabel}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0">
         <div className="flex flex-col max-h-[400px]">
           <div className="border-b px-4 py-3 sticky top-0 bg-white">
-            <h3 className="font-semibold text-sm">Notifications</h3>
+            <h3 className="font-semibold text-sm">{notif.title}</h3>
           </div>
 
           {isLoading ? (
             <div className="flex items-center justify-center h-32">
-              <p className="text-sm text-zinc-500">Loading...</p>
+              <p className="text-sm text-zinc-500">{notif.loading}</p>
             </div>
           ) : notifications.length === 0 ? (
             <div className="flex items-center justify-center h-32">
-              <p className="text-sm text-zinc-500">No notifications</p>
+              <p className="text-sm text-zinc-500">{notif.empty}</p>
             </div>
           ) : (
             <ScrollArea className="flex-1">
@@ -155,10 +160,10 @@ export function NotificationBell() {
                             {notification.authorName || notification.authorEmail}
                           </p>
                           <p className="text-xs text-zinc-600 line-clamp-2 mt-1">
-                            mentioned you in {notification.orderNo}
+                            {notif.mentionedIn(notification.orderNo ?? "")}
                           </p>
                           <p className="text-xs text-zinc-500 mt-1">
-                            {new Date(notification.createdAt).toLocaleString("en-US", {
+                            {new Date(notification.createdAt).toLocaleString(intlLocale, {
                               month: "short",
                               day: "numeric",
                               hour: "2-digit",

@@ -85,7 +85,7 @@ export function AuthPanel() {
       const result = (await response.json()) as { success?: boolean; error?: string; redirectTo?: string }
 
       if (!response.ok || !result.success) {
-        setErrorMessage(result.error ?? "Demo login failed")
+        setErrorMessage(result.error ?? messages.auth.panel.demoLoginFailed)
         return
       }
 
@@ -108,7 +108,7 @@ export function AuthPanel() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-indigo-400 opacity-75"></span>
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-indigo-500"></span>
                 </span>
-                Secure Login
+                {messages.auth.panel.secureLogin}
               </div>
               <h2 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl animate-in fade-in slide-in-from-bottom-3 duration-700 delay-100 fill-mode-both">{messages.auth.panel.title}</h2>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-500 animate-in fade-in slide-in-from-bottom-3 duration-700 delay-150 fill-mode-both">
@@ -184,7 +184,7 @@ export function AuthPanel() {
               <div className="w-full border-t border-slate-100"></div>
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-white/70 px-4 tracking-widest text-slate-400 backdrop-blur-md">Or</span>
+              <span className="bg-white/70 px-4 tracking-widest text-slate-400 backdrop-blur-md">{messages.auth.panel.or}</span>
             </div>
           </div>
 
@@ -226,9 +226,9 @@ export function AuthPanel() {
 
           <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5">
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-slate-950">Portfolio demo</p>
+              <p className="text-sm font-semibold text-slate-950">{messages.auth.panel.demoTitle}</p>
               <p className="text-xs leading-relaxed text-slate-600">
-                Enter a sandbox workspace with seeded orders, reviews, relations, and rate-limited write actions.
+                {messages.auth.panel.demoDescription}
               </p>
             </div>
             <Button
@@ -238,7 +238,7 @@ export function AuthPanel() {
               type="button"
             >
               {isDemoPending ? <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white/80" /> : <ShieldCheck className="h-4 w-4" />}
-              Try Demo
+              {messages.auth.panel.demoButton}
             </Button>
           </div>
         </div>

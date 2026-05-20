@@ -1,6 +1,9 @@
+"use client"
+
 import Link from "next/link"
 import { ClipboardList, GalleryVerticalEnd, GitBranch, LayoutDashboard, ListChecks, PackageSearch } from "lucide-react"
 
+import { useLocale } from "@/components/providers/locale-provider"
 import { cn } from "@/lib/utils"
 
 export type WorkspaceNavKey = "orders" | "workbench" | "studio" | "review" | "relations" | "activity"
@@ -11,6 +14,8 @@ interface WorkspaceRailProps {
 }
 
 export function WorkspaceRail({ active, currentOrderNo }: WorkspaceRailProps) {
+  const { messages } = useLocale()
+  const rail = messages.workspace.rail
   const orderBase = currentOrderNo ? `/orders/${currentOrderNo}` : null
   const items: Array<{
     key: WorkspaceNavKey
@@ -18,12 +23,12 @@ export function WorkspaceRail({ active, currentOrderNo }: WorkspaceRailProps) {
     href: string | null
     icon: typeof LayoutDashboard
   }> = [
-    { key: "orders", label: "Orders", href: "/orders", icon: ListChecks },
-    { key: "workbench", label: "Workbench", href: orderBase, icon: LayoutDashboard },
-    { key: "studio", label: "Asset Studio", href: orderBase ? `${orderBase}/studio` : null, icon: GalleryVerticalEnd },
-    { key: "review", label: "Review Queue", href: orderBase ? `${orderBase}/review` : null, icon: PackageSearch },
-    { key: "relations", label: "Relation Map", href: orderBase ? `${orderBase}/relations` : null, icon: GitBranch },
-    { key: "activity", label: "Activity Log", href: orderBase ? `${orderBase}/activity` : null, icon: ClipboardList },
+    { key: "orders", label: rail.orders, href: "/orders", icon: ListChecks },
+    { key: "workbench", label: rail.workbench, href: orderBase, icon: LayoutDashboard },
+    { key: "studio", label: rail.studio, href: orderBase ? `${orderBase}/studio` : null, icon: GalleryVerticalEnd },
+    { key: "review", label: rail.review, href: orderBase ? `${orderBase}/review` : null, icon: PackageSearch },
+    { key: "relations", label: rail.relations, href: orderBase ? `${orderBase}/relations` : null, icon: GitBranch },
+    { key: "activity", label: rail.activity, href: orderBase ? `${orderBase}/activity` : null, icon: ClipboardList },
   ]
 
   return (
@@ -31,7 +36,7 @@ export function WorkspaceRail({ active, currentOrderNo }: WorkspaceRailProps) {
       <div className="ops-nav sticky top-4 flex h-[calc(100vh-2rem)] flex-col items-center justify-between px-3 py-4">
         <div className="flex flex-col items-center gap-4">
           <Link
-            aria-label="Orders"
+            aria-label={rail.orders}
             className="ops-focus-ring flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 text-sm font-semibold tracking-[0.2em] text-white"
             href="/orders"
           >

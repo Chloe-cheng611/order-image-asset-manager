@@ -100,7 +100,7 @@ export interface Order {
 export interface AuditLogEntry {
   id: string
   action: "added" | "removed" | "updated"
-  type: "link" | "tag" | "candidate" | "asset" | "order" | "review"
+  type: "link" | "tag" | "candidate" | "asset" | "order" | "review" | "comment"
   targetOrderNo: string
   column?: LinkType
   timestamp: string
@@ -370,6 +370,7 @@ export interface ActivityLogData {
     linkEvents: number
     candidateEvents: number
     tagEvents: number
+    commentEvents: number
     orderEvents: number
   }
   savedViews: SavedView[]

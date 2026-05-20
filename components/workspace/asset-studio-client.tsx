@@ -24,28 +24,16 @@ import { AssetUploadDialog } from "@/components/assets/asset-upload-dialog"
 import { SavedViewControls } from "@/components/workspace/saved-view-controls"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { useLocale } from "@/components/providers/locale-provider"
 import { useToast } from "@/hooks/use-toast"
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh"
 import { batchUpdateImageAssets, exportAssetStudioCsv, setHeroImage, updateImageAssetMeta } from "@/lib/actions"
+import type { Messages } from "@/lib/i18n/messages"
 import { cn } from "@/lib/utils"
-import type { AssetRole, AssetStudioData, AuditLogEntry, ImageAsset, JsonValue, Order } from "@/lib/types"
+import type { AssetRole, AssetStudioData, AuditLogEntry, ImageAsset, Order } from "@/lib/types"
 
 type FilterKey = "all" | "hero" | "pending" | "rejected"
 type DetailTab = "detail" | "meta" | "history"
-
-const ROLE_LABELS: Record<ImageAsset["assetRole"], string> = {
-  hero: "メイン画像",
-  detail: "詳細画像",
-  lifestyle: "利用シーン",
-  reference: "参考画像",
-}
-
-const REVIEW_BADGE: Record<ImageAsset["reviewStatus"], { label: string; cls: string }> = {
-  pending: { label: "レビュー待ち", cls: "bg-amber-50 text-amber-700" },
-  approved: { label: "承認済み", cls: "bg-emerald-50 text-emerald-700" },
-  needs_update: { label: "要更新", cls: "bg-amber-50 text-amber-700" },
-  rejected: { label: "差戻し", cls: "bg-rose-50 text-rose-700" },
-}
 
 function fmtBytes(bytes?: number | null): string {
   if (!bytes) return "—"
@@ -78,11 +66,12 @@ interface DetailPanelProps {
   auditLogs: AuditLogEntry[]
   allAssets: ImageAsset[]
   orderNo: string
+  studio: Messages["workspace"]["studio"]
   onNavigate: (id: string) => void
   onUpdated: (payload: { asset: ImageAsset; assetStatus: Order["assetStatus"]; auditLogEntry: AuditLogEntry }) => void
 }
 
-function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, onUpdated }: DetailPanelProps) {
+function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavigate, onUpdated }: DetailPanelProps) {
   const { toast } = useToast()
   const [tab, setTab] = useState<DetailTab>("detail")
   const [isPending, startTransition] = useTransition()
@@ -98,7 +87,21 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
   const isDirty =
     role !== asset.assetRole ||
     note !== asset.note ||
-    tags.join("\u0000") !== asset.tags.join("\u0000")
+    tags.join("") !== asset.tags.join("")
+
+  const detail = studio.detail
+  const roleLabels = detail.roles
+  const reviewBadgeMap = detail.reviewBadge
+  const reviewBadge = (() => {
+    const status = asset.reviewStatus
+    const baseCls = {
+      pending: "bg-amber-50 text-amber-700",
+      approved: "bg-emerald-50 text-emerald-700",
+      needs_update: "bg-amber-50 text-amber-700",
+      rejected: "bg-rose-50 text-rose-700",
+    } as const
+    return { label: reviewBadgeMap[status] ?? reviewBadgeMap.pending, cls: baseCls[status] ?? baseCls.pending }
+  })()
 
   const addTag = () => {
     const t = tagInput.trim()
@@ -113,11 +116,11 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
     startTransition(async () => {
       const result = await updateImageAssetMeta(asset.id, { assetRole: role, note: note.trim(), tags })
       if (!result.success || !result.asset || !result.assetStatus || !result.auditLogEntry) {
-        toast({ title: "保存に失敗しました", description: result.error, variant: "destructive" })
+        toast({ title: studio.toasts.saveFailed, description: result.error, variant: "destructive" })
         return
       }
       onUpdated({ asset: result.asset, assetStatus: result.assetStatus, auditLogEntry: result.auditLogEntry })
-      toast({ title: "保存しました", description: `${result.asset.filename} を更新しました。` })
+      toast({ title: studio.toasts.saveSuccess, description: studio.toasts.saveSuccessDescription(result.asset.filename) })
     })
   }
 
@@ -126,15 +129,13 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
     startTransition(async () => {
       const result = await setHeroImage(asset.id)
       if (!result.success || !result.asset || !result.assetStatus || !result.auditLogEntry) {
-        toast({ title: "メイン画像の設定に失敗しました", description: result.error, variant: "destructive" })
+        toast({ title: studio.toasts.heroFailed, description: result.error, variant: "destructive" })
         return
       }
       onUpdated({ asset: result.asset, assetStatus: result.assetStatus, auditLogEntry: result.auditLogEntry })
-      toast({ title: "メイン画像を設定しました", description: result.asset.filename })
+      toast({ title: studio.toasts.heroSuccess, description: result.asset.filename })
     })
   }
-
-  const reviewBadge = REVIEW_BADGE[asset.reviewStatus] ?? REVIEW_BADGE.pending
 
   return (
     <div className="ops-panel overflow-hidden">
@@ -190,7 +191,6 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
       {/* Tabs */}
       <div className="flex border-b border-zinc-100">
         {(["detail", "meta", "history"] as const).map((t) => {
-          const labels = { detail: "詳細", meta: "メタデータ", history: "履歴" } as const
           return (
             <button
               key={t}
@@ -201,7 +201,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
               onClick={() => setTab(t)}
               type="button"
             >
-              {labels[t]}
+              {detail.tabs[t]}
             </button>
           )
         })}
@@ -213,7 +213,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
           <>
             {/* Asset role */}
             <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">アセット種別</p>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.assetRoleLabel}</p>
               <div className="flex flex-wrap gap-2">
                 {(["hero", "detail", "lifestyle", "reference"] as const).map((r) => (
                   <button
@@ -226,7 +226,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
                     onClick={() => setRole(r)}
                     type="button"
                   >
-                    {ROLE_LABELS[r]}
+                    {roleLabels[r]}
                   </button>
                 ))}
               </div>
@@ -234,7 +234,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
 
             {/* Tags */}
             <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">タグ</p>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.tagsLabel}</p>
               <div
                 className="flex min-h-9 cursor-text flex-wrap gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 p-2 focus-within:border-indigo-400 focus-within:ring-1 focus-within:ring-indigo-100"
                 onClick={() => tagInputRef.current?.focus()}
@@ -271,7 +271,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
                       setTags(tags.slice(0, -1))
                     }
                   }}
-                  placeholder={tags.length === 0 ? "タグを追加（Enterで追加）" : ""}
+                  placeholder={tags.length === 0 ? detail.tagInputPlaceholder : ""}
                   value={tagInput}
                 />
               </div>
@@ -279,24 +279,24 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
 
             {/* Memo */}
             <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">メモ</p>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.memoLabel}</p>
               <Textarea
                 className="min-h-[72px] resize-none rounded-lg border-zinc-200 text-sm"
                 disabled={isPending}
                 maxLength={500}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="メモを入力..."
+                placeholder={detail.memoPlaceholder}
                 value={note}
               />
             </div>
 
             {/* Hero section */}
             <div className="rounded-lg border border-zinc-200 p-3">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">メイン画像設定</p>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.heroSectionTitle}</p>
               {asset.isHero ? (
                 <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700">
                   <Star className="h-3.5 w-3.5 fill-current" />
-                  この注文のメイン画像に設定中です
+                  {detail.heroActive}
                 </p>
               ) : (
                 <Button
@@ -308,14 +308,14 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
                   variant="outline"
                 >
                   <Star className="h-3.5 w-3.5" />
-                  この注文のメイン画像に設定する
+                  {detail.heroSet}
                 </Button>
               )}
             </div>
 
             {/* Review actions */}
             <div className="rounded-lg border border-zinc-200 p-3">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">レビューアクション</p>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.reviewActionsTitle}</p>
               <Button
                 asChild
                 className="h-8 w-full justify-start rounded-lg border-zinc-200 bg-white px-3 text-sm text-zinc-700 shadow-none hover:bg-zinc-50"
@@ -324,7 +324,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
               >
                 <Link href={`/orders/${orderNo}/review`}>
                   <ClipboardCheck className="h-3.5 w-3.5 text-zinc-400" />
-                  レビューキューへ送る →
+                  {detail.gotoReviewQueue}
                 </Link>
               </Button>
             </div>
@@ -339,7 +339,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
                 type="button"
               >
                 <Save className="h-3.5 w-3.5" />
-                メタデータを保存
+                {detail.saveMeta}
               </Button>
               <Button
                 className="rounded-lg border-zinc-200 bg-white px-3 text-sm text-zinc-600 shadow-none hover:bg-zinc-50"
@@ -354,7 +354,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
                 variant="outline"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                リセット
+                {detail.reset}
               </Button>
             </div>
           </>
@@ -363,17 +363,17 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
         {tab === "meta" && (
           <div className="space-y-2">
             {[
-              { label: "ファイル名", value: asset.filename },
-              { label: "ファイル種別", value: asset.mimeType ?? "—" },
-              { label: "ファイルサイズ", value: fmtBytes(asset.fileSizeBytes) },
+              { label: detail.metaRows.filename, value: asset.filename },
+              { label: detail.metaRows.mimeType, value: asset.mimeType ?? "—" },
+              { label: detail.metaRows.fileSize, value: fmtBytes(asset.fileSizeBytes) },
               {
-                label: "解像度",
+                label: detail.metaRows.resolution,
                 value: asset.width && asset.height ? `${asset.width} × ${asset.height} px` : "—",
               },
-              { label: "アップロード日時", value: fmtDate(asset.uploadedAt || asset.uploadDate) },
-              { label: "アップロード者", value: asset.uploadedBy ?? "—" },
-              { label: "レビュー日時", value: fmtDate(asset.reviewedAt) },
-              { label: "レビュー担当者", value: asset.reviewedBy ?? "—" },
+              { label: detail.metaRows.uploadedAt, value: fmtDate(asset.uploadedAt || asset.uploadDate) },
+              { label: detail.metaRows.uploadedBy, value: asset.uploadedBy ?? "—" },
+              { label: detail.metaRows.reviewedAt, value: fmtDate(asset.reviewedAt) },
+              { label: detail.metaRows.reviewedBy, value: asset.reviewedBy ?? "—" },
             ].map(({ label, value }) => (
               <div key={label} className="flex items-start justify-between gap-4 py-1 text-sm">
                 <span className="shrink-0 text-zinc-400">{label}</span>
@@ -388,7 +388,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
             {auditLogs.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <Info className="mb-3 h-8 w-8 text-zinc-200" />
-                <p className="text-sm text-zinc-500">このアセットの履歴はまだありません。</p>
+                <p className="text-sm text-zinc-500">{detail.historyEmpty}</p>
               </div>
             ) : (
               <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
@@ -411,7 +411,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, onNavigate, on
               size="sm"
               variant="outline"
             >
-              <Link href={`/orders/${orderNo}/activity?entryType=asset`}>アクティビティログを開く →</Link>
+              <Link href={`/orders/${orderNo}/activity?entryType=asset`}>{detail.openLog}</Link>
             </Button>
           </div>
         )}
@@ -429,6 +429,10 @@ interface AssetStudioClientProps {
 export function AssetStudioClient({ data }: AssetStudioClientProps) {
   useRealtimeRefresh("image_assets", `order_id=eq.${data.order.id}`)
   const { toast } = useToast()
+  const { messages } = useLocale()
+  const studio = messages.workspace.studio
+  const detailRoles = studio.detail.roles
+  const detailBadges = studio.detail.reviewBadge
   const [assets, setAssets] = useState<ImageAsset[]>(data.assets)
   const [assetAuditLogs, setAssetAuditLogs] = useState<AuditLogEntry[]>(data.assetAuditLogs)
   const [selectedId, setSelectedId] = useState<string | null>(data.assets[0]?.id ?? null)
@@ -437,6 +441,13 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
   const [batchRole, setBatchRole] = useState<AssetRole>("detail")
   const [batchTagInput, setBatchTagInput] = useState("")
   const [isBatchPending, startBatchTransition] = useTransition()
+
+  const reviewBadgeCls = {
+    pending: "bg-amber-50 text-amber-700",
+    approved: "bg-emerald-50 text-emerald-700",
+    needs_update: "bg-amber-50 text-amber-700",
+    rejected: "bg-rose-50 text-rose-700",
+  } as const
 
   const stats = useMemo(
     () => ({
@@ -507,7 +518,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
       .filter(Boolean)
 
     if ((mode === "addTags" || mode === "removeTags") && tags.length === 0) {
-      toast({ title: "タグを入力してください", variant: "destructive" })
+      toast({ title: studio.batch.toasts.requireTags, variant: "destructive" })
       return
     }
 
@@ -521,7 +532,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
       })
 
       if (!result.success) {
-        toast({ title: "一括操作に失敗しました", description: result.error, variant: "destructive" })
+        toast({ title: studio.batch.toasts.failed, description: result.error, variant: "destructive" })
         return
       }
 
@@ -530,8 +541,8 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
       setSelectedIds(new Set())
       setBatchTagInput("")
       toast({
-        title: "一括操作を反映しました",
-        description: `${result.data.updatedCount}件のアセットを更新しました。`,
+        title: studio.batch.toasts.success,
+        description: studio.batch.toasts.successDescription(result.data.updatedCount),
       })
     })
   }
@@ -541,14 +552,14 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
     startBatchTransition(async () => {
       const result = await exportAssetStudioCsv(data.order.orderNo, { filter })
       if (!result.success) {
-        toast({ title: "エクスポートできませんでした", description: result.error, variant: "destructive" })
+        toast({ title: studio.toasts.exportFailed, description: result.error, variant: "destructive" })
         return
       }
 
       downloadCsv(result.data.filename, result.data.content)
       toast({
-        title: "CSVを出力しました",
-        description: `${result.data.rowCount}件${result.data.truncated ? "（上限200件）" : ""}`,
+        title: studio.toasts.exportSuccess,
+        description: studio.toasts.exportRowCount(result.data.rowCount, result.data.truncated ?? false),
       })
     })
   }
@@ -564,10 +575,10 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
   }
 
   const filterTabs: Array<{ key: FilterKey; label: string; count: number }> = [
-    { key: "all", label: "すべて", count: stats.total },
-    { key: "hero", label: "メイン画像", count: stats.hero },
-    { key: "pending", label: "レビュー待ち", count: stats.pending },
-    { key: "rejected", label: "差戻し", count: stats.rejected },
+    { key: "all", label: studio.filterTabs.all, count: stats.total },
+    { key: "hero", label: studio.filterTabs.hero, count: stats.hero },
+    { key: "pending", label: studio.filterTabs.pending, count: stats.pending },
+    { key: "rejected", label: studio.filterTabs.rejected, count: stats.rejected },
   ]
 
   return (
@@ -597,38 +608,38 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
             variant="outline"
           >
             <Download className="h-3.5 w-3.5" />
-            CSV
+            {messages.workspace.csv.label}
           </Button>
         </div>
 
         {/* Stats bar */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <div className="ops-panel p-3">
-            <p className="ops-kicker text-[10px]">総アセット数</p>
+            <p className="ops-kicker text-[10px]">{studio.stats.totalAssets}</p>
             <p className="mt-1 text-2xl font-semibold text-zinc-900">{stats.total}</p>
-            <p className="text-[11px] text-zinc-400">ファイル</p>
+            <p className="text-[11px] text-zinc-400">{studio.stats.filesUnit}</p>
           </div>
           <div className="ops-panel p-3">
-            <p className="ops-kicker text-[10px]">メイン画像設定済み</p>
+            <p className="ops-kicker text-[10px]">{studio.stats.heroAssigned}</p>
             <p className="mt-1 text-2xl font-semibold text-zinc-900">{stats.hero} / 1</p>
-            <p className="text-[11px] text-zinc-400">設定済み/必要数</p>
+            <p className="text-[11px] text-zinc-400">{studio.stats.heroNote}</p>
           </div>
           <div className="ops-panel p-3">
-            <p className="ops-kicker text-[10px]">レビュー待ち</p>
+            <p className="ops-kicker text-[10px]">{studio.stats.pending}</p>
             <p className={cn("mt-1 text-2xl font-semibold", stats.pending > 0 ? "text-amber-600" : "text-zinc-900")}>
               {stats.pending}
             </p>
-            <p className="text-[11px] text-zinc-400">アイテム</p>
+            <p className="text-[11px] text-zinc-400">{studio.stats.items}</p>
           </div>
           <div className="ops-panel p-3">
-            <p className="ops-kicker text-[10px]">差戻し</p>
+            <p className="ops-kicker text-[10px]">{studio.stats.rejected}</p>
             <p className={cn("mt-1 text-2xl font-semibold", stats.rejected > 0 ? "text-rose-600" : "text-zinc-900")}>
               {stats.rejected}
             </p>
-            <p className="text-[11px] text-zinc-400">アイテム</p>
+            <p className="text-[11px] text-zinc-400">{studio.stats.items}</p>
           </div>
           <div className={cn("ops-panel p-3", alertCount > 0 && "border-amber-200 bg-amber-50")}>
-            <p className="ops-kicker text-[10px]">注意・アラート</p>
+            <p className="ops-kicker text-[10px]">{studio.stats.alerts}</p>
             <p
               className={cn(
                 "mt-1 flex items-center gap-1 text-2xl font-semibold",
@@ -638,7 +649,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
               {alertCount > 0 && <AlertTriangle className="h-5 w-5" />}
               {alertCount}
             </p>
-            <p className={cn("text-[11px]", alertCount > 0 ? "text-amber-600" : "text-zinc-400")}>要確認</p>
+            <p className={cn("text-[11px]", alertCount > 0 ? "text-amber-600" : "text-zinc-400")}>{studio.stats.requiresAttention}</p>
           </div>
         </div>
 
@@ -679,7 +690,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
           {/* Batch action bar */}
           {selectedIds.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50 px-4 py-2">
-              <span className="text-sm font-medium text-indigo-700">{selectedIds.size}件選択中</span>
+              <span className="text-sm font-medium text-indigo-700">{studio.batch.selectedCount(selectedIds.size)}</span>
               <button
                 className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-100"
                 disabled={isBatchPending}
@@ -687,7 +698,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                 type="button"
               >
                 <X className="h-3 w-3" />
-                クリア
+                {studio.batch.clear}
               </button>
               <div className="ml-auto flex flex-wrap items-center gap-1.5">
                 <select
@@ -696,9 +707,9 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   onChange={(event) => setBatchRole(event.target.value as AssetRole)}
                   value={batchRole}
                 >
-                  <option value="detail">詳細画像</option>
-                  <option value="lifestyle">利用シーン</option>
-                  <option value="reference">参考画像</option>
+                  <option value="detail">{studio.batch.roleOptions.detail}</option>
+                  <option value="lifestyle">{studio.batch.roleOptions.lifestyle}</option>
+                  <option value="reference">{studio.batch.roleOptions.reference}</option>
                 </select>
                 <Button
                   className="h-8 rounded-lg bg-white px-2.5 text-xs text-indigo-700 shadow-none"
@@ -708,7 +719,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   type="button"
                   variant="outline"
                 >
-                  種別を設定
+                  {studio.batch.setRole}
                 </Button>
                 <input
                   className="h-8 w-36 rounded-lg border border-indigo-100 bg-white px-2 text-xs text-zinc-600 outline-none focus:ring-1 focus:ring-indigo-300"
@@ -717,7 +728,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   onKeyDown={(event) => {
                     if (event.key === "Enter") handleBatchUpdate("addTags")
                   }}
-                  placeholder="tag, tag2"
+                  placeholder={studio.batch.tagPlaceholder}
                   value={batchTagInput}
                 />
                 <Button
@@ -728,7 +739,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   type="button"
                   variant="outline"
                 >
-                  タグ追加
+                  {studio.batch.addTags}
                 </Button>
                 <Button
                   className="h-8 rounded-lg bg-white px-2.5 text-xs text-zinc-600 shadow-none"
@@ -738,7 +749,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   type="button"
                   variant="outline"
                 >
-                  タグ削除
+                  {studio.batch.removeTags}
                 </Button>
                 <Button
                   className="h-8 rounded-lg bg-indigo-600 px-2.5 text-xs text-white shadow-none hover:bg-indigo-700"
@@ -748,7 +759,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   type="button"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  レビューへ
+                  {studio.batch.sendToReview}
                 </Button>
               </div>
             </div>
@@ -757,7 +768,8 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
           {/* Asset grid */}
           <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
             {filteredAssets.map((asset) => {
-              const reviewBadge = REVIEW_BADGE[asset.reviewStatus] ?? REVIEW_BADGE.pending
+              const reviewBadgeLabel = detailBadges[asset.reviewStatus] ?? detailBadges.pending
+              const reviewBadgeCl = reviewBadgeCls[asset.reviewStatus] ?? reviewBadgeCls.pending
               const isSelected = selectedId === asset.id
               const isChecked = selectedIds.has(asset.id)
 
@@ -810,10 +822,10 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                     <p className="truncate text-xs font-medium text-zinc-800">{asset.filename}</p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-600">
-                        {ROLE_LABELS[asset.assetRole]}
+                        {detailRoles[asset.assetRole]}
                       </span>
-                      <span className={cn("rounded-full px-1.5 py-0.5 text-[10px]", reviewBadge.cls)}>
-                        {reviewBadge.label}
+                      <span className={cn("rounded-full px-1.5 py-0.5 text-[10px]", reviewBadgeCl)}>
+                        {reviewBadgeLabel}
                       </span>
                     </div>
                     {asset.fileSizeBytes && (
@@ -827,17 +839,15 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
             {/* Upload dropzone */}
             <div className="flex aspect-square flex-col items-center justify-center rounded-xl border-2 border-dashed border-zinc-200 bg-zinc-50 p-3 text-center transition hover:border-zinc-300">
               <Upload className="mb-2 h-5 w-5 text-zinc-300" />
-              <p className="text-[11px] leading-tight text-zinc-400">
-                ここにドラッグ&ドロップまたはクリックしてアップロード
-              </p>
-              <p className="mt-1 text-[10px] text-zinc-300">最大10MB / 1ファイルまで</p>
+              <p className="text-[11px] leading-tight text-zinc-400">{studio.grid.dropzone}</p>
+              <p className="mt-1 text-[10px] text-zinc-300">{studio.grid.dropzoneHint}</p>
             </div>
 
             {/* Empty filter state */}
             {filteredAssets.length === 0 && filter !== "all" && (
               <div className="col-span-full flex flex-col items-center justify-center py-12 text-center">
                 <ImageIcon className="mb-2 h-8 w-8 text-zinc-200" />
-                <p className="text-sm text-zinc-400">該当するアセットはありません。</p>
+                <p className="text-sm text-zinc-400">{studio.grid.empty}</p>
               </div>
             )}
           </div>
@@ -845,9 +855,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
           {/* Footer hint */}
           <div className="flex items-center gap-2 border-t border-zinc-100 bg-zinc-50 px-4 py-2.5">
             <Info className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-            <p className="text-xs text-zinc-500">
-              高品質なメイン画像はレビュー通過率を向上させます。推奨サイズ：1200px以上、正方形または4:5比率。
-            </p>
+            <p className="text-xs text-zinc-500">{studio.heroRecommendation}</p>
           </div>
         </div>
       </div>
@@ -861,16 +869,15 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
             asset={selectedAsset}
             auditLogs={selectedAssetLogs}
             orderNo={data.order.orderNo}
+            studio={studio}
             onNavigate={setSelectedId}
             onUpdated={handleUpdated}
           />
         ) : (
           <div className="ops-panel flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
             <ImageIcon className="h-10 w-10 text-zinc-200" />
-            <p className="text-sm font-medium text-zinc-700">アセットを選択してください</p>
-            <p className="text-xs leading-5 text-zinc-400">
-              グリッドからアセットをクリックすると、詳細が表示されます。
-            </p>
+            <p className="text-sm font-medium text-zinc-700">{studio.emptyDetail.title}</p>
+            <p className="text-xs leading-5 text-zinc-400">{studio.emptyDetail.helper}</p>
           </div>
         )}
       </aside>

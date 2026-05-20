@@ -21,6 +21,8 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { getCurrentUser } from "@/lib/auth"
 import { getOrderListDataResult } from "@/lib/actions"
+import { getMessages } from "@/lib/i18n/messages"
+import { getRequestLocale } from "@/lib/i18n/server"
 import { cn } from "@/lib/utils"
 import type { OrderListRow } from "@/lib/types"
 
@@ -64,19 +66,15 @@ function statusBadgeClass(order: OrderListRow) {
   return "bg-zinc-100 text-zinc-500 border-zinc-200"
 }
 
-const reviewStatusLabel: Record<string, string> = {
-  new: "対応待ち",
-  in_review: "レビュー中",
-  reviewed: "完了",
-  blocked: "差戻し",
-}
-
 function hasAlerts(order: OrderListRow) {
   return !order.hasHeroImage || order.rejectedAssets > 0 || order.needsUpdateAssets > 0
 }
 
 export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const user = await getCurrentUser()
+  const locale = await getRequestLocale()
+  const messages = getMessages(locale)
+  const ordersList = messages.workspace.ordersList
 
   if (!user) {
     redirect("/auth")
@@ -107,7 +105,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
 
   const kpiCards = [
     {
-      label: "対応待ち",
+      label: ordersList.kpi.pendingReview,
       value: data.kpis.pendingReview,
       icon: Clock3,
       iconClass: "text-amber-400",
@@ -115,7 +113,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       active: reviewStatus === "new",
     },
     {
-      label: "レビュー中",
+      label: ordersList.kpi.inReview,
       value: data.kpis.inReview,
       icon: ListChecks,
       iconClass: "text-indigo-400",
@@ -123,7 +121,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       active: reviewStatus === "in_review",
     },
     {
-      label: "差戻し",
+      label: ordersList.kpi.blocked,
       value: data.kpis.blocked,
       icon: AlertTriangle,
       iconClass: "text-rose-400",
@@ -131,7 +129,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       active: reviewStatus === "blocked",
     },
     {
-      label: "警告あり",
+      label: ordersList.kpi.withAlerts,
       value: data.kpis.withAlerts,
       icon: AlertTriangle,
       iconClass: "text-orange-400",
@@ -139,7 +137,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       active: false,
     },
     {
-      label: "今月完了",
+      label: ordersList.kpi.completedThisMonth,
       value: data.kpis.completedThisMonth,
       icon: CheckCircle2,
       iconClass: "text-emerald-400",
@@ -147,7 +145,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       active: reviewStatus === "reviewed",
     },
     {
-      label: "全注文",
+      label: ordersList.kpi.total,
       value: data.kpis.total,
       icon: ListChecks,
       iconClass: "text-zinc-400",
@@ -156,19 +154,32 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
     },
   ]
 
-  const statusTabs = [
-    { key: "all", label: `すべて`, count: data.kpis.total },
-    { key: "new", label: "対応待ち", count: data.kpis.pendingReview },
-    { key: "in_review", label: "レビュー中", count: data.kpis.inReview },
-    { key: "blocked", label: "差戻し", count: data.kpis.blocked },
-    { key: "reviewed", label: "完了", count: data.kpis.completedThisMonth },
+  const statusTabs: Array<{ key: "all" | "new" | "in_review" | "blocked" | "reviewed"; label: string; count: number }> = [
+    { key: "all", label: ordersList.reviewStatusTabs.all, count: data.kpis.total },
+    { key: "new", label: ordersList.reviewStatusTabs.new, count: data.kpis.pendingReview },
+    { key: "in_review", label: ordersList.reviewStatusTabs.in_review, count: data.kpis.inReview },
+    { key: "blocked", label: ordersList.reviewStatusTabs.blocked, count: data.kpis.blocked },
+    { key: "reviewed", label: ordersList.reviewStatusTabs.reviewed, count: data.kpis.completedThisMonth },
   ]
+
+  const assetStatusLabel = (status: "all" | "missing" | "partial" | "ready") => {
+    switch (status) {
+      case "all":
+        return ordersList.assetStatusFilter.all
+      case "missing":
+        return ordersList.assetStatusFilter.missing
+      case "partial":
+        return ordersList.assetStatusFilter.partial
+      case "ready":
+        return ordersList.assetStatusFilter.ready
+    }
+  }
 
   return (
     <WorkspaceShell
       active="orders"
-      description="すべての注文を一覧し、優先度の高い作業画面へすぐ移動します。"
-      title="注文一覧"
+      description={ordersList.description}
+      title={ordersList.title}
       userEmail={user.email ?? null}
     >
       {/* KPI Cards */}
@@ -202,7 +213,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 className="ops-input ops-focus-ring h-9 rounded-lg pl-9 text-sm"
                 defaultValue={query}
                 name="q"
-                placeholder="注文番号・タイトル・ブランドで検索..."
+                placeholder={ordersList.searchPlaceholder}
               />
             </div>
             <select
@@ -210,10 +221,10 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
               defaultValue={lifecycleStatus}
               name="status"
             >
-              <option value="all">注文状態: すべて</option>
-              <option value="active">Active</option>
-              <option value="pending">Pending</option>
-              <option value="completed">Completed</option>
+              <option value="all">{ordersList.orderStatusSelect.all}</option>
+              <option value="active">{ordersList.orderStatusSelect.active}</option>
+              <option value="pending">{ordersList.orderStatusSelect.pending}</option>
+              <option value="completed">{ordersList.orderStatusSelect.completed}</option>
             </select>
             <input name="reviewStatus" type="hidden" value={reviewStatus} />
             <input name="assetStatus" type="hidden" value={assetStatus} />
@@ -222,7 +233,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
               type="submit"
             >
               <Search className="h-4 w-4" />
-              検索
+              {ordersList.searchButton}
             </Button>
           </form>
           <OrderListToolbarActions
@@ -272,8 +283,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
               )}
               href={makeHref(params, { assetStatus: status, page: 1 })}
             >
-              <span className="text-zinc-400">素材:</span>
-              {status === "all" ? "すべて" : status === "missing" ? "未登録" : status === "partial" ? "一部" : "完備"}
+              <span className="text-zinc-400">{ordersList.assetStatusFilter.prefix}</span>
+              {assetStatusLabel(status)}
             </Link>
           ))}
         </div>
@@ -283,15 +294,15 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
           <TableHeader>
             <TableRow className="bg-zinc-50/80">
               <TableHead className="w-8 px-4" />
-              <TableHead className="px-2">注文番号</TableHead>
-              <TableHead>タイトル</TableHead>
-              <TableHead>ステータス</TableHead>
-              <TableHead>画像</TableHead>
-              <TableHead>レビュー</TableHead>
-              <TableHead>関連</TableHead>
-              <TableHead>更新日時</TableHead>
-              <TableHead>担当者</TableHead>
-              <TableHead className="pr-4 text-right">アクション</TableHead>
+              <TableHead className="px-2">{ordersList.columns.orderNo}</TableHead>
+              <TableHead>{ordersList.columns.title}</TableHead>
+              <TableHead>{ordersList.columns.status}</TableHead>
+              <TableHead>{ordersList.columns.assets}</TableHead>
+              <TableHead>{ordersList.columns.review}</TableHead>
+              <TableHead>{ordersList.columns.relations}</TableHead>
+              <TableHead>{ordersList.columns.updated}</TableHead>
+              <TableHead>{ordersList.columns.assignee}</TableHead>
+              <TableHead className="pr-4 text-right">{ordersList.columns.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -346,7 +357,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                       statusBadgeClass(order),
                     )}
                   >
-                    {reviewStatusLabel[order.reviewStatus ?? "new"] ?? order.reviewStatus}
+                    {ordersList.reviewStatusLabel[(order.reviewStatus ?? "new") as keyof typeof ordersList.reviewStatusLabel] ?? order.reviewStatus}
                   </Badge>
                 </TableCell>
 
@@ -354,17 +365,17 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 <TableCell>
                   <div className="flex items-center gap-2 text-sm">
                     <span className="font-medium text-zinc-700">{order.totalAssets}</span>
-                    <span className="text-xs text-zinc-400">承認 {order.approvedAssets}</span>
+                    <span className="text-xs text-zinc-400">{ordersList.cell.approved(order.approvedAssets)}</span>
                     {!order.hasHeroImage && order.totalAssets > 0 ? (
                       <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-600">
                         <AlertTriangle className="h-3 w-3" />
-                        メイン未
+                        {ordersList.cell.heroMissing}
                       </span>
                     ) : null}
                     {order.rejectedAssets > 0 ? (
                       <span className="inline-flex items-center gap-0.5 text-[10px] text-rose-600">
                         <AlertTriangle className="h-3 w-3" />
-                        却下 {order.rejectedAssets}
+                        {ordersList.cell.rejected(order.rejectedAssets)}
                       </span>
                     ) : null}
                   </div>
@@ -375,12 +386,12 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                   <div className="flex items-center gap-2 text-xs">
                     {order.pendingAssets > 0 ? (
                       <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-500">
-                        待ち {order.pendingAssets}
+                        {ordersList.cell.pendingTag(order.pendingAssets)}
                       </span>
                     ) : null}
                     {order.needsUpdateAssets > 0 ? (
                       <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">
-                        差戻 {order.needsUpdateAssets}
+                        {ordersList.cell.needsUpdateTag(order.needsUpdateAssets)}
                       </span>
                     ) : null}
                     {order.pendingAssets === 0 && order.needsUpdateAssets === 0 ? (
@@ -391,10 +402,10 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
 
                 {/* Relations */}
                 <TableCell className="text-xs text-zinc-500">
-                  <span>{order.totalLinks} リンク</span>
+                  <span>{ordersList.cell.linksSuffix(order.totalLinks)}</span>
                   {order.pendingCandidates > 0 ? (
                     <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-600">
-                      候補 {order.pendingCandidates}
+                      {ordersList.cell.candidatesTag(order.pendingCandidates)}
                     </span>
                   ) : null}
                 </TableCell>
@@ -422,28 +433,28 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                     <Link
                       className="ops-focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-700"
                       href={`/orders/${order.orderNo}`}
-                      title="ワークベンチ"
+                      title={ordersList.actionTitles.workbench}
                     >
                       <Layers className="h-3.5 w-3.5" />
                     </Link>
                     <Link
                       className="ops-focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-700"
                       href={`/orders/${order.orderNo}/studio`}
-                      title="アセットスタジオ"
+                      title={ordersList.actionTitles.studio}
                     >
                       <ImageIcon className="h-3.5 w-3.5" />
                     </Link>
                     <Link
                       className="ops-focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-700"
                       href={`/orders/${order.orderNo}/review`}
-                      title="レビューキュー"
+                      title={ordersList.actionTitles.review}
                     >
                       <ClipboardCheck className="h-3.5 w-3.5" />
                     </Link>
                     <Link
                       className="ops-focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-700"
                       href={`/orders/${order.orderNo}/relations`}
-                      title="関連マップ"
+                      title={ordersList.actionTitles.relations}
                     >
                       <GitBranch className="h-3.5 w-3.5" />
                     </Link>
@@ -455,7 +466,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
             {data.orders.length === 0 ? (
               <TableRow>
                 <TableCell className="px-4 py-12 text-center text-sm text-zinc-400" colSpan={10}>
-                  現在のフィルターに一致する注文はありません。
+                  {ordersList.noResultsCell}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -464,9 +475,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
 
         {/* Pagination */}
         <div className="flex items-center justify-between border-t border-zinc-100 px-4 py-3 text-xs text-zinc-500">
-          <span>
-            {data.page} / {totalPages} ページ · {data.total} 件
-          </span>
+          <span>{ordersList.pagination.info(data.page, totalPages, data.total)}</span>
           <div className="flex gap-2">
             <Button
               asChild={data.page > 1}
@@ -476,9 +485,9 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
               variant="outline"
             >
               {data.page > 1 ? (
-                <Link href={makeHref(params, { page: Math.max(1, data.page - 1) })}>前へ</Link>
+                <Link href={makeHref(params, { page: Math.max(1, data.page - 1) })}>{ordersList.pagination.previous}</Link>
               ) : (
-                <span>前へ</span>
+                <span>{ordersList.pagination.previous}</span>
               )}
             </Button>
             <Button
@@ -489,9 +498,9 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
               variant="outline"
             >
               {data.page < totalPages ? (
-                <Link href={makeHref(params, { page: Math.min(totalPages, data.page + 1) })}>次へ</Link>
+                <Link href={makeHref(params, { page: Math.min(totalPages, data.page + 1) })}>{ordersList.pagination.next}</Link>
               ) : (
-                <span>次へ</span>
+                <span>{ordersList.pagination.next}</span>
               )}
             </Button>
           </div>

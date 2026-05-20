@@ -103,25 +103,25 @@ V2 已经从「单订单图片资产管理」扩张到「订单列表 + Workbenc
 
 目标：把目前 UI 里已有但还是 stub 的操作补成真功能。
 
-- [ ] 批量设置 asset_role。
-- [ ] 批量添加 / 移除 tags。
-- [ ] 批量送入 Review Queue。
-- [ ] Review Queue 草稿保存从 UI stub 改为真实草稿。
-- [ ] Review Queue 差戻し template 管理。
-- [ ] Asset Studio 履历 tab 接入真实 asset-scoped audit logs。
-- [ ] 支持 saved views：Order List / Studio / Activity 至少各 1 套。
-- [ ] 导出当前筛选结果，但保留 demo 限制。
+- [x] 批量设置 asset_role。
+- [x] 批量添加 / 移除 tags。
+- [x] 批量送入 Review Queue。
+- [x] Review Queue 草稿保存从 UI stub 改为真实草稿。
+- [x] Review Queue 差戻し template 管理。
+- [x] Asset Studio 履历 tab 接入真实 asset-scoped audit logs。
+- [x] 支持 saved views：Order List / Studio / Activity 至少各 1 套。
+- [x] 导出当前筛选结果，但保留 demo 限制。
 
 ### Phase 19：Comments 与协作闭环
 
 目标：让 Activity Log 和 Review 不只是记录动作，也能承载判断过程。
 
-- [ ] 新增 `comments` 表，支持 order / asset / review / link 上下文。
-- [ ] 评论写入 audit log。
-- [ ] Activity Log 右侧评论框接入真实 comments。
-- [ ] Review Queue 差戻し理由与 comment 关联。
-- [ ] 支持 mention 字符串记录，但先不发通知。
-- [ ] 后续再扩展 notifications，不接邮件发送。
+- [x] 新增 `comments` 表，支持 order / asset / review / link 上下文。
+- [x] 评论写入 audit log。
+- [x] Activity Log 右侧评论框接入真实 comments。
+- [x] Review Queue 差戻し理由与 comment 关联。
+- [x] 支持 mention 字符串记录。
+- [x] 站内 mention notifications 已补齐；不接邮件发送。
 
 ### Phase 20：Admin / Demo Usage 运营面
 
@@ -140,10 +140,10 @@ V2 已经从「单订单图片资产管理」扩张到「订单列表 + Workbenc
 目标：让 Relation Map 既像预期图，也像真实工具。
 
 - [ ] 对大关系图增加 zoom / fit / reset 控件。
-- [ ] 节点布局按关系类型固定象限，避免视觉漂移。
-- [ ] 候选关系用虚线并显示置信度 / 来源。
-- [ ] 右侧详情支持直接跳 Workbench / Studio / Review。
-- [ ] 添加 link 时先搜索订单，再选择关系类型。
+- [x] 节点布局按关系类型固定象限，避免视觉漂移。
+- [x] 候选关系用虚线并显示置信度 / 来源。
+- [x] 右侧详情支持直接跳 Workbench / Studio / Review。
+- [x] 添加 link 时先搜索订单，再选择关系类型。
 - [ ] 删除 link 前展示影响范围和 audit 提示。
 - [ ] Browser 截图对照预期图做桌面 / 窄屏回归。
 

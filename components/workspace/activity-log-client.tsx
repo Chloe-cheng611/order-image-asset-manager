@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useMemo, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -20,29 +20,25 @@ import {
   Calendar,
   Filter,
   RotateCcw,
-  Bookmark,
   Activity,
   LayoutDashboard,
   Eye,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SavedViewControls } from "@/components/workspace/saved-view-controls"
+import { useLocale } from "@/components/providers/locale-provider"
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh"
-import type { ActivityLogData, AuditLogEntry } from "@/lib/types"
+import { useToast } from "@/hooks/use-toast"
+import { createComment, exportActivityLogCsv } from "@/lib/actions"
+import type { Messages } from "@/lib/i18n/messages"
+import type { ActivityLogData, AuditLogEntry, CommentEntityType, JsonValue } from "@/lib/types"
 
 // ─── tab ───────────────────────────────────────────────────────────────────
 
 type TabKey = ActivityLogData["filters"]["entryType"]
 
-const TAB_LABELS: Record<TabKey, string> = {
-  all: "すべて",
-  asset: "アセット",
-  review: "レビュー",
-  tag: "タグ",
-  link: "関連",
-  candidate: "候補",
-  order: "監査",
-}
+type ActivityMessages = Messages["workspace"]["activity"]
 
 // ─── event key ─────────────────────────────────────────────────────────────
 
@@ -59,47 +55,39 @@ function getEntryKey(entry: AuditLogEntry): string {
   if (entry.type === "link" && entry.action === "removed") return "link_removed"
   if (entry.type === "link") return "link_added"
   if (entry.type === "candidate") return "candidate_resolved"
+  if (entry.type === "comment") return "comment_created"
   if (entry.type === "order") return "order_updated"
   return "default"
 }
 
-const EVENT_LABELS: Record<string, string> = {
-  asset_added: "画像をアップロードしました",
-  asset_updated: "メタデータを更新しました",
-  tag_updated: "タグを更新しました",
-  review_approved: "レビューが承認されました",
-  review_rejected: "差戻しコメントを追加しました",
-  review_updated: "レビューを更新しました",
-  link_added: "関連リンクを追加しました",
-  link_removed: "関連リンクを削除しました",
-  candidate_resolved: "リンク候補を承認しました",
-  order_updated: "ユーザーが権限を変更しました",
-  default: "更新されました",
-}
-
-function getEventLabel(entry: AuditLogEntry): string {
-  const key = getEntryKey(entry)
-  return EVENT_LABELS[key] ?? (entry.eventName ?? entry.action)
+function getEventLabel(entry: AuditLogEntry, activity: ActivityMessages): string {
+  const key = getEntryKey(entry) as keyof typeof activity.eventLabels
+  return activity.eventLabels[key] ?? (entry.eventName ?? entry.action)
 }
 
 // ─── status badge ──────────────────────────────────────────────────────────
 
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  asset_added: { label: "成功", cls: "bg-green-100 text-green-700 border-green-200" },
-  review_approved: { label: "承認", cls: "bg-green-100 text-green-700 border-green-200" },
-  review_rejected: { label: "要対応", cls: "bg-amber-100 text-amber-700 border-amber-200" },
-  review_updated: { label: "更新", cls: "bg-blue-100 text-blue-700 border-blue-200" },
-  asset_updated: { label: "変更", cls: "bg-blue-100 text-blue-700 border-blue-200" },
-  tag_updated: { label: "更新", cls: "bg-blue-100 text-blue-700 border-blue-200" },
-  link_added: { label: "追加", cls: "bg-purple-100 text-purple-700 border-purple-200" },
-  link_removed: { label: "削除", cls: "bg-zinc-100 text-zinc-600 border-zinc-200" },
-  candidate_resolved: { label: "承認", cls: "bg-green-100 text-green-700 border-green-200" },
-  order_updated: { label: "監査", cls: "bg-violet-100 text-violet-700 border-violet-200" },
-  default: { label: "更新", cls: "bg-zinc-100 text-zinc-600 border-zinc-200" },
+const STATUS_CLS: Record<string, string> = {
+  asset_added: "bg-green-100 text-green-700 border-green-200",
+  review_approved: "bg-green-100 text-green-700 border-green-200",
+  review_rejected: "bg-amber-100 text-amber-700 border-amber-200",
+  review_updated: "bg-blue-100 text-blue-700 border-blue-200",
+  asset_updated: "bg-blue-100 text-blue-700 border-blue-200",
+  tag_updated: "bg-blue-100 text-blue-700 border-blue-200",
+  link_added: "bg-purple-100 text-purple-700 border-purple-200",
+  link_removed: "bg-zinc-100 text-zinc-600 border-zinc-200",
+  candidate_resolved: "bg-green-100 text-green-700 border-green-200",
+  comment_created: "bg-indigo-100 text-indigo-700 border-indigo-200",
+  order_updated: "bg-violet-100 text-violet-700 border-violet-200",
+  default: "bg-zinc-100 text-zinc-600 border-zinc-200",
 }
 
-function getStatusBadge(entry: AuditLogEntry) {
-  return STATUS_BADGE[getEntryKey(entry)] ?? STATUS_BADGE.default
+function getStatusBadge(entry: AuditLogEntry, activity: ActivityMessages) {
+  const key = getEntryKey(entry) as keyof typeof activity.statusBadge
+  return {
+    label: activity.statusBadge[key] ?? activity.statusBadge.default,
+    cls: STATUS_CLS[key] ?? STATUS_CLS.default,
+  }
 }
 
 // ─── icon ──────────────────────────────────────────────────────────────────
@@ -126,11 +114,9 @@ function getIconCfg(entry: AuditLogEntry): IconCfg {
 
 // ─── date helpers ──────────────────────────────────────────────────────────
 
-const DAYS_JA = ["日", "月", "火", "水", "木", "金", "土"]
-
-function fmtDateGroup(dateKey: string): string {
+function fmtDateGroup(dateKey: string, activity: ActivityMessages): string {
   const d = new Date(dateKey + "T00:00:00")
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${DAYS_JA[d.getDay()]})`
+  return activity.dateGroupFormat(d.getFullYear(), d.getMonth() + 1, d.getDate(), activity.daysShort[d.getDay()])
 }
 
 function fmtTime(isoStr?: string | null): string {
@@ -139,7 +125,7 @@ function fmtTime(isoStr?: string | null): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
 }
 
-function fmtDateTime(isoStr?: string | null): string {
+function fmtDateTime(isoStr: string | null | undefined, activity: ActivityMessages): string {
   if (!isoStr) return "—"
   const d = new Date(isoStr)
   const mm = String(d.getMonth() + 1).padStart(2, "0")
@@ -147,7 +133,7 @@ function fmtDateTime(isoStr?: string | null): string {
   const hh = String(d.getHours()).padStart(2, "0")
   const mi = String(d.getMinutes()).padStart(2, "0")
   const ss = String(d.getSeconds()).padStart(2, "0")
-  return `${d.getFullYear()}/${mm}/${dd} ${hh}:${mi}:${ss} (JST)`
+  return `${d.getFullYear()}/${mm}/${dd} ${hh}:${mi}:${ss} ${activity.timezoneSuffix}`
 }
 
 function groupByDate(entries: AuditLogEntry[]): [string, AuditLogEntry[]][] {
@@ -158,6 +144,29 @@ function groupByDate(entries: AuditLogEntry[]): [string, AuditLogEntry[]][] {
     map.get(key)!.push(e)
   }
   return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+}
+
+function getCommentTarget(entry: AuditLogEntry, orderId: string): { entityType: CommentEntityType; entityId: string } {
+  if (entry.entityId && entry.entityType === "image_asset") return { entityType: "asset", entityId: entry.entityId }
+  if (entry.entityId && entry.entityType === "review") return { entityType: "review", entityId: entry.entityId }
+  if (entry.entityId && entry.entityType === "order_link") return { entityType: "link", entityId: entry.entityId }
+  if (entry.entityId && entry.type === "link") return { entityType: "link", entityId: entry.entityId }
+  return { entityType: "order", entityId: orderId }
+}
+
+function extractMentionEmails(text: string): string[] {
+  const matches = text.match(/@([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/gi) ?? []
+  return [...new Set(matches.map((match) => match.slice(1).toLowerCase()))]
+}
+
+function downloadCsv(filename: string, content: string) {
+  const blob = new Blob([content], { type: "text/csv;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 function makeActivityHref(
@@ -184,9 +193,8 @@ function makeActivityHref(
 
 type JsonObj = Record<string, unknown>
 
-function BeforeAfterTable({ before, after }: { before: unknown; after: unknown }) {
-  const isObj = (v: unknown): v is JsonObj =>
-    typeof v === "object" && v !== null && !Array.isArray(v)
+function BeforeAfterTable({ before, after, activity }: { before: unknown; after: unknown; activity: ActivityMessages }) {
+  const isObj = (v: unknown): v is JsonObj => typeof v === "object" && v !== null && !Array.isArray(v)
 
   const b = isObj(before) ? before : {}
   const a = isObj(after) ? after : {}
@@ -197,17 +205,17 @@ function BeforeAfterTable({ before, after }: { before: unknown; after: unknown }
     <table className="w-full text-xs">
       <thead>
         <tr className="border-b border-zinc-100">
-          <th className="py-1.5 pr-3 text-left font-medium text-zinc-500">項目</th>
-          <th className="py-1.5 pr-3 text-left font-medium text-zinc-500">変更前</th>
-          <th className="py-1.5 text-left font-medium text-zinc-500">変更後</th>
+          <th className="py-1.5 pr-3 text-left font-medium text-zinc-500">{activity.beforeAfter.item}</th>
+          <th className="py-1.5 pr-3 text-left font-medium text-zinc-500">{activity.beforeAfter.before}</th>
+          <th className="py-1.5 text-left font-medium text-zinc-500">{activity.beforeAfter.after}</th>
         </tr>
       </thead>
       <tbody>
         {keys.map((k) => (
           <tr key={k} className="border-b border-zinc-50 last:border-0">
             <td className="py-1.5 pr-3 text-zinc-500">{k}</td>
-            <td className="py-1.5 pr-3 text-zinc-400 line-through">{String(b[k] ?? "(未設定)")}</td>
-            <td className="py-1.5 font-medium text-zinc-900">{String(a[k] ?? "(未設定)")}</td>
+            <td className="py-1.5 pr-3 text-zinc-400 line-through">{String(b[k] ?? "—")}</td>
+            <td className="py-1.5 font-medium text-zinc-900">{String(a[k] ?? "—")}</td>
           </tr>
         ))}
       </tbody>
@@ -219,30 +227,64 @@ function BeforeAfterTable({ before, after }: { before: unknown; after: unknown }
 
 function EntryDetailPanel({
   entry,
+  orderId,
   orderNo,
+  activity,
   onClose,
 }: {
   entry: AuditLogEntry
+  orderId: string
   orderNo: string
+  activity: ActivityMessages
   onClose: () => void
 }) {
+  const router = useRouter()
+  const { toast } = useToast()
   const [comment, setComment] = useState("")
+  const [isCommentPending, startCommentTransition] = useTransition()
   const { Icon, bg, color } = getIconCfg(entry)
-  const badge = getStatusBadge(entry)
-  const label = getEventLabel(entry)
+  const badge = getStatusBadge(entry, activity)
+  const label = getEventLabel(entry, activity)
   const meta =
     entry.metadata && typeof entry.metadata === "object" && !Array.isArray(entry.metadata)
       ? (entry.metadata as Record<string, unknown>)
       : {}
 
   const metaRows: [string, string][] = [
-    ["実行者", entry.actorName ?? "System"],
-    ["日時", fmtDateTime(entry.createdAt)],
-    ...(entry.entityId ? ([["関連先", entry.entityId]] as [string, string][]) : []),
-    ["注文", orderNo],
-    ...(entry.entityType ? ([["アセットタイプ", entry.entityType]] as [string, string][]) : []),
-    ...(meta.ip ? ([["IPアドレス", String(meta.ip)]] as [string, string][]) : []),
+    [activity.detail.actor, entry.actorName ?? activity.detail.actorSystem],
+    [activity.detail.datetime, fmtDateTime(entry.createdAt, activity)],
+    ...(entry.entityId ? ([[activity.detail.relatedEntity, entry.entityId]] as [string, string][]) : []),
+    [activity.detail.order, orderNo],
+    ...(entry.entityType ? ([[activity.detail.assetType, entry.entityType]] as [string, string][]) : []),
+    ...(meta.ip ? ([[activity.detail.ipAddress, String(meta.ip)]] as [string, string][]) : []),
   ]
+
+  const commentsCount = entry.details ? 1 : 0
+
+  const handleSubmitComment = () => {
+    const content = comment.trim()
+    if (!content || isCommentPending) return
+    const target = getCommentTarget(entry, orderId)
+
+    startCommentTransition(async () => {
+      const result = await createComment(
+        orderId,
+        target.entityType,
+        target.entityId,
+        content,
+        extractMentionEmails(content),
+      )
+
+      if (!result.success) {
+        toast({ title: activity.detail.commentFailed, description: result.error, variant: "destructive" })
+        return
+      }
+
+      setComment("")
+      toast({ title: activity.detail.commentSaved })
+      router.refresh()
+    })
+  }
 
   return (
     <div className="flex flex-col divide-y divide-zinc-100">
@@ -271,7 +313,7 @@ function EntryDetailPanel({
 
       {/* meta rows */}
       <div className="px-4 py-3">
-        <p className="mb-2 text-xs font-semibold text-zinc-500">選択中のイベント</p>
+        <p className="mb-2 text-xs font-semibold text-zinc-500">{activity.detail.selectedEvent}</p>
         <dl className="space-y-1.5">
           {metaRows.map(([key, val]) => (
             <div key={key} className="flex items-start justify-between gap-3">
@@ -285,15 +327,16 @@ function EntryDetailPanel({
       {/* before / after */}
       {(entry.before || entry.after) && (
         <div className="px-4 py-3">
-          <p className="mb-2 text-xs font-semibold text-zinc-500">変更内容（Before / After）</p>
-          <BeforeAfterTable before={entry.before} after={entry.after} />
+          <p className="mb-2 text-xs font-semibold text-zinc-500">{activity.detail.beforeAfterTitle}</p>
+          <BeforeAfterTable before={entry.before} after={entry.after} activity={activity} />
         </div>
       )}
 
       {/* comment / details */}
       <div className="px-4 py-3">
         <p className="mb-2 text-xs font-semibold text-zinc-500">
-          コメント / 補足情報{entry.details ? " (1件)" : " (0件)"}
+          {activity.detail.commentsLabel}
+          {activity.detail.commentsCount(commentsCount)}
         </p>
         {entry.details && (
           <div className="mb-3 rounded-lg border border-zinc-100 bg-zinc-50 p-3">
@@ -301,8 +344,8 @@ function EntryDetailPanel({
               <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-600">
                 {(entry.actorName ?? "S").charAt(0)}
               </div>
-              <span className="text-xs font-medium text-zinc-700">{entry.actorName ?? "System"}</span>
-              <span className="text-xs text-zinc-400">{fmtDateTime(entry.createdAt)}</span>
+              <span className="text-xs font-medium text-zinc-700">{entry.actorName ?? activity.detail.actorSystem}</span>
+              <span className="text-xs text-zinc-400">{fmtDateTime(entry.createdAt, activity)}</span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">{entry.details}</p>
           </div>
@@ -310,12 +353,14 @@ function EntryDetailPanel({
         <div className="flex items-center gap-2">
           <Input
             className="h-8 flex-1 rounded-lg border-zinc-200 text-xs"
-            placeholder="コメントを追加（@メンション）"
+            placeholder={activity.detail.commentPlaceholder}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
           <Button
             className="h-8 w-8 shrink-0 rounded-lg border-zinc-200 bg-white p-0 shadow-none hover:bg-zinc-50"
+            disabled={!comment.trim() || isCommentPending}
+            onClick={handleSubmitComment}
             size="sm"
             type="button"
             variant="outline"
@@ -327,14 +372,14 @@ function EntryDetailPanel({
 
       {/* quick nav */}
       <div className="px-4 py-3">
-        <p className="mb-2 text-xs font-semibold text-zinc-500">クイック導線</p>
+        <p className="mb-2 text-xs font-semibold text-zinc-500">{activity.detail.quickNav}</p>
         <div className="flex flex-col gap-0.5">
           {(
             [
               {
                 href: `/orders/${orderNo}`,
                 Icon: LayoutDashboard,
-                label: "注文ワークベンチを開く",
+                label: activity.detail.openWorkbench,
                 sub: orderNo,
               },
               ...(entry.entityId
@@ -342,7 +387,7 @@ function EntryDetailPanel({
                     {
                       href: `/orders/${orderNo}/studio`,
                       Icon: Eye,
-                      label: "アセットを確認",
+                      label: activity.detail.openStudio,
                       sub: entry.entityId.length > 18 ? `${entry.entityId.slice(0, 15)}…` : entry.entityId,
                     },
                   ]
@@ -350,13 +395,13 @@ function EntryDetailPanel({
               {
                 href: `/orders/${orderNo}/review`,
                 Icon: CheckCircle,
-                label: "レビュー対象を見る",
+                label: activity.detail.openReview,
                 sub: "",
               },
               {
                 href: `/orders/${orderNo}/relations`,
                 Icon: Link2,
-                label: "関連マップを開く",
+                label: activity.detail.openRelations,
                 sub: "",
               },
             ] as Array<{ href: string; Icon: React.ElementType; label: string; sub: string }>
@@ -392,6 +437,10 @@ interface Props {
 
 export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
   const router = useRouter()
+  const { messages } = useLocale()
+  const { toast } = useToast()
+  const activity = messages.workspace.activity
+  const csv = messages.workspace.csv
   useRealtimeRefresh("audit_logs", `order_id=eq.${data.order.id}`)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [search, setSearch] = useState(initialQuery)
@@ -399,6 +448,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
   const [dateFrom, setDateFrom] = useState(data.filters.dateFrom)
   const [dateTo, setDateTo] = useState(data.filters.dateTo)
   const [showFilters, setShowFilters] = useState(false)
+  const [isExportPending, startExportTransition] = useTransition()
 
   const entries = data.entries
   const tab = data.filters.entryType
@@ -412,6 +462,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
     tag: data.stats.tagEvents,
     link: data.stats.linkEvents,
     candidate: data.stats.candidateEvents,
+    comment: data.stats.commentEvents,
     order: data.stats.orderEvents,
   }
 
@@ -421,14 +472,49 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
   )
 
   const STATS = [
-    { label: "今日のアクティビティ", value: data.stats.totalEvents },
-    { label: "レビュー関連", value: data.stats.reviewEvents },
-    { label: "アップロード", value: data.stats.assetEvents },
-    { label: "メタデータ更新", value: data.stats.tagEvents },
-    { label: "関連変更", value: data.stats.linkEvents },
+    { label: activity.stats.today, value: data.stats.totalEvents },
+    { label: activity.stats.review, value: data.stats.reviewEvents },
+    { label: activity.stats.upload, value: data.stats.assetEvents },
+    { label: activity.stats.metadata, value: data.stats.tagEvents },
+    { label: activity.stats.relations, value: data.stats.linkEvents },
   ]
 
+  const tabKeys = Object.keys(activity.tabLabels) as TabKey[]
+
   const hasMore = data.total > data.page * data.pageSize
+  const currentFilters: Record<string, JsonValue | undefined> = {
+    q: search.trim(),
+    entryType: tab,
+    eventName: data.filters.eventName,
+    actorName: actorName.trim(),
+    dateFrom,
+    dateTo,
+  }
+
+  const handleExport = () => {
+    if (isExportPending) return
+    startExportTransition(async () => {
+      const result = await exportActivityLogCsv(orderNo, {
+        query: search.trim(),
+        entryType: tab,
+        eventName: data.filters.eventName,
+        actorName: actorName.trim(),
+        dateFrom,
+        dateTo,
+      })
+
+      if (!result.success) {
+        toast({ title: csv.failed, description: result.error, variant: "destructive" })
+        return
+      }
+
+      downloadCsv(result.data.filename, result.data.content)
+      toast({
+        title: csv.success,
+        description: `${csv.rowCount(result.data.rowCount)}${result.data.truncated ? csv.limitSuffix : ""}`,
+      })
+    })
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -439,7 +525,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <Input
               className="h-9 rounded-lg border-zinc-200 pl-9 text-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-300"
-              placeholder="キーワードで検索（例：画像、レビュー、ユーザー名）"
+              placeholder={activity.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -457,16 +543,26 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
             onClick={() => setShowFilters((v) => !v)}
           >
             <Filter className="h-3.5 w-3.5" />
-            フィルター
+            {activity.filterBar.filter}
           </Button>
+          <SavedViewControls
+            basePath={`/orders/${orderNo}/activity`}
+            className="shrink-0"
+            currentFilters={currentFilters}
+            orderNo={orderNo}
+            savedViews={data.savedViews}
+            scope="activity_log"
+          />
           <Button
             className="h-9 gap-1.5 rounded-lg border-zinc-200 bg-white text-sm text-zinc-600 shadow-none hover:bg-zinc-50"
+            disabled={isExportPending}
+            onClick={handleExport}
             size="sm"
             type="button"
             variant="outline"
           >
-            <Bookmark className="h-3.5 w-3.5" />
-            フィルターを保存
+            <Download className="h-3.5 w-3.5" />
+            {csv.label}
           </Button>
         </div>
 
@@ -474,7 +570,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
         {showFilters && (
           <div className="flex flex-wrap items-center gap-4 border-t border-zinc-100 bg-zinc-50/60 px-4 py-3">
             <label className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-zinc-500">期間</span>
+              <span className="text-xs font-medium text-zinc-500">{activity.filterBar.period}</span>
               <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600">
                 <Calendar className="h-3.5 w-3.5 text-zinc-400" />
                 <input
@@ -483,7 +579,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                   type="date"
                   value={dateFrom}
                 />
-                <span>〜</span>
+                <span>~</span>
                 <input
                   className="w-28 bg-transparent outline-none"
                   onChange={(e) => setDateTo(e.target.value)}
@@ -493,16 +589,16 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
               </div>
             </label>
             <label className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-zinc-500">ユーザー</span>
+              <span className="text-xs font-medium text-zinc-500">{activity.filterBar.user}</span>
               <input
                 className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600 focus:outline-none focus:ring-1 focus:ring-indigo-300"
                 onChange={(e) => setActorName(e.target.value)}
-                placeholder="ユーザー名"
+                placeholder={activity.filterBar.userPlaceholder}
                 value={actorName}
               />
             </label>
             <label className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-zinc-500">イベント種別</span>
+              <span className="text-xs font-medium text-zinc-500">{activity.filterBar.eventType}</span>
               <select
                 className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600 focus:outline-none focus:ring-1 focus:ring-indigo-300"
                 onChange={(e) =>
@@ -510,17 +606,17 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                 }
                 value={tab}
               >
-                {(Object.keys(TAB_LABELS) as TabKey[]).map((key) => (
+                {tabKeys.map((key) => (
                   <option key={key} value={key}>
-                    {TAB_LABELS[key]}
+                    {activity.tabLabels[key]}
                   </option>
                 ))}
               </select>
             </label>
             <label className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-zinc-500">アセット/タグ</span>
+              <span className="text-xs font-medium text-zinc-500">{activity.filterBar.assetTagFilter}</span>
               <select className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600 focus:outline-none focus:ring-1 focus:ring-indigo-300">
-                <option>すべて</option>
+                <option>{activity.filterBar.all}</option>
               </select>
             </label>
             <div className="ml-auto flex items-center gap-3">
@@ -536,25 +632,27 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                 }}
               >
                 <RotateCcw className="h-3 w-3" />
-                リセット
+                {activity.filterBar.reset}
               </button>
               <button className="text-xs font-medium text-indigo-600 hover:text-indigo-700" type="button">
-                保存済みフィルター ▾
+                {activity.filterBar.savedFilters}
               </button>
               <button
                 className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
                 onClick={() =>
-                  router.push(makeActivityHref(orderNo, data.filters, {
-                    query: search.trim(),
-                    actorName: actorName.trim(),
-                    dateFrom,
-                    dateTo,
-                    page: 1,
-                  }))
+                  router.push(
+                    makeActivityHref(orderNo, data.filters, {
+                      query: search.trim(),
+                      actorName: actorName.trim(),
+                      dateFrom,
+                      dateTo,
+                      page: 1,
+                    }),
+                  )
                 }
                 type="button"
               >
-                適用
+                {activity.filterBar.apply}
               </button>
             </div>
           </div>
@@ -575,7 +673,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
       <div className="ops-panel overflow-hidden">
         {/* tabs */}
         <div className="flex gap-0 overflow-x-auto border-b border-zinc-100 px-3 pt-1">
-          {(Object.keys(TAB_LABELS) as TabKey[]).map((key) => (
+          {tabKeys.map((key) => (
             <Link
               key={key}
               className={[
@@ -586,7 +684,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
               ].join(" ")}
               href={makeActivityHref(orderNo, data.filters, { entryType: key, page: 1 })}
             >
-              {TAB_LABELS[key]}
+              {activity.tabLabels[key]}
               <span
                 className={[
                   "rounded-full px-1.5 py-0.5 text-xs tabular-nums",
@@ -604,24 +702,20 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
           {/* timeline */}
           <div className="min-h-0 divide-y divide-zinc-50 border-r border-zinc-100">
             {grouped.length === 0 && (
-              <p className="px-4 py-12 text-center text-sm text-zinc-400">
-                該当するアクティビティがありません。
-              </p>
+              <p className="px-4 py-12 text-center text-sm text-zinc-400">{activity.timeline.empty}</p>
             )}
 
             {grouped.map(([dateKey, dayEntries]) => (
               <div key={dateKey}>
                 <div className="sticky top-0 z-10 flex items-center justify-between bg-zinc-50/90 px-4 py-2 backdrop-blur-sm">
-                  <span className="text-xs font-semibold text-zinc-500">
-                    {fmtDateGroup(dateKey)}
-                  </span>
-                  <span className="text-xs text-zinc-400">{dayEntries.length}件</span>
+                  <span className="text-xs font-semibold text-zinc-500">{fmtDateGroup(dateKey, activity)}</span>
+                  <span className="text-xs text-zinc-400">{activity.itemsSuffix(dayEntries.length)}</span>
                 </div>
 
                 {dayEntries.map((entry) => {
                   const { Icon, bg, color } = getIconCfg(entry)
-                  const badge = getStatusBadge(entry)
-                  const label = getEventLabel(entry)
+                  const badge = getStatusBadge(entry, activity)
+                  const label = getEventLabel(entry, activity)
                   const isSelected = entry.id === selectedId
 
                   return (
@@ -638,9 +732,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                         {fmtTime(entry.createdAt)}
                       </span>
 
-                      <div
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${bg}`}
-                      >
+                      <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${bg}`}>
                         <Icon className={`h-3.5 w-3.5 ${color}`} />
                       </div>
 
@@ -657,7 +749,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
 
                       <div className="hidden shrink-0 text-right sm:block">
                         <p className="text-xs font-medium text-zinc-700">
-                          {entry.actorName ?? "System"}
+                          {entry.actorName ?? activity.detail.actorSystem}
                         </p>
                         {entry.entityType && (
                           <p className="text-xs text-zinc-400">{entry.entityType}</p>
@@ -689,7 +781,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                   className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-600 hover:bg-zinc-50"
                   href={makeActivityHref(orderNo, data.filters, { query: search.trim(), page: data.page + 1 })}
                 >
-                  さらに読み込む（過去のログを表示）
+                  {activity.timeline.loadMore}
                   <ChevronRight className="h-4 w-4" />
                 </Link>
               </div>
@@ -701,7 +793,9 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
             {selectedEntry ? (
               <EntryDetailPanel
                 entry={selectedEntry}
+                orderId={data.order.id}
                 orderNo={orderNo}
+                activity={activity}
                 onClose={() => setSelectedId(null)}
               />
             ) : (
@@ -709,10 +803,8 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100">
                   <Eye className="h-5 w-5 text-zinc-400" />
                 </div>
-                <p className="text-sm font-medium text-zinc-500">イベントを選択</p>
-                <p className="text-xs text-zinc-400">
-                  タイムラインのイベントをクリックすると詳細が表示されます
-                </p>
+                <p className="text-sm font-medium text-zinc-500">{activity.detailEmpty.title}</p>
+                <p className="text-xs text-zinc-400">{activity.detailEmpty.helper}</p>
               </div>
             )}
           </div>
@@ -722,16 +814,16 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
         <div className="border-t border-zinc-100 px-4 pb-4 pt-3">
           <div className="flex flex-wrap items-start gap-6">
             <div>
-              <p className="mb-2 text-xs font-semibold text-zinc-500">イベント種別の凡例</p>
+              <p className="mb-2 text-xs font-semibold text-zinc-500">{activity.legend.eventTypesTitle}</p>
               <div className="flex flex-wrap gap-3">
                 {(
                   [
-                    { label: "アップロード", Icon: Upload, color: "text-green-600" },
-                    { label: "レビュー", Icon: CheckCircle, color: "text-green-600" },
-                    { label: "メタデータ", Icon: FileText, color: "text-blue-600" },
-                    { label: "関連変更", Icon: Link2, color: "text-purple-600" },
-                    { label: "コメント", Icon: MessageSquare, color: "text-teal-600" },
-                    { label: "監査確認", Icon: Shield, color: "text-violet-600" },
+                    { label: activity.legend.eventTypes.upload, Icon: Upload, color: "text-green-600" },
+                    { label: activity.legend.eventTypes.review, Icon: CheckCircle, color: "text-green-600" },
+                    { label: activity.legend.eventTypes.metadata, Icon: FileText, color: "text-blue-600" },
+                    { label: activity.legend.eventTypes.relationChange, Icon: Link2, color: "text-purple-600" },
+                    { label: activity.legend.eventTypes.comment, Icon: MessageSquare, color: "text-teal-600" },
+                    { label: activity.legend.eventTypes.audit, Icon: Shield, color: "text-violet-600" },
                   ] as Array<{ label: string; Icon: React.ElementType; color: string }>
                 ).map(({ label, Icon: LegIcon, color }) => (
                   <span key={label} className="flex items-center gap-1 text-xs text-zinc-500">
@@ -743,16 +835,16 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
             </div>
 
             <div>
-              <p className="mb-2 text-xs font-semibold text-zinc-500">ステータスの凡例</p>
+              <p className="mb-2 text-xs font-semibold text-zinc-500">{activity.legend.statusTitle}</p>
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    { label: "成功", cls: "bg-green-100 text-green-700" },
-                    { label: "承認", cls: "bg-green-100 text-green-700" },
-                    { label: "変更", cls: "bg-blue-100 text-blue-700" },
-                    { label: "更新", cls: "bg-blue-100 text-blue-700" },
-                    { label: "要対応", cls: "bg-amber-100 text-amber-700" },
-                    { label: "監査", cls: "bg-violet-100 text-violet-700" },
+                    { label: activity.legend.status.success, cls: "bg-green-100 text-green-700" },
+                    { label: activity.legend.status.approved, cls: "bg-green-100 text-green-700" },
+                    { label: activity.legend.status.change, cls: "bg-blue-100 text-blue-700" },
+                    { label: activity.legend.status.update, cls: "bg-blue-100 text-blue-700" },
+                    { label: activity.legend.status.needsAction, cls: "bg-amber-100 text-amber-700" },
+                    { label: activity.legend.status.audit, cls: "bg-violet-100 text-violet-700" },
                   ] as Array<{ label: string; cls: string }>
                 ).map(({ label, cls }) => (
                   <span key={label} className={`rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>
@@ -770,7 +862,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                 variant="outline"
               >
                 <Download className="h-3.5 w-3.5" />
-                監査ログをエクスポート
+                {activity.footer.exportAudit}
               </Button>
               <Button
                 className="h-8 gap-1.5 rounded-lg border-zinc-200 bg-white text-xs text-zinc-600 shadow-none hover:bg-zinc-50"
@@ -779,7 +871,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                 variant="outline"
               >
                 <Calendar className="h-3.5 w-3.5" />
-                保持期間を設定
+                {activity.footer.retention}
               </Button>
             </div>
           </div>

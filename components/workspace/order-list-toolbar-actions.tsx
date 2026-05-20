@@ -5,6 +5,7 @@ import { Download } from "lucide-react"
 
 import { SavedViewControls } from "@/components/workspace/saved-view-controls"
 import { Button } from "@/components/ui/button"
+import { useLocale } from "@/components/providers/locale-provider"
 import { useToast } from "@/hooks/use-toast"
 import { exportOrderListCsv } from "@/lib/actions"
 import type { JsonValue, Order, SavedView } from "@/lib/types"
@@ -30,6 +31,8 @@ function downloadCsv(filename: string, content: string) {
 }
 
 export function OrderListToolbarActions({ savedViews, currentFilters }: OrderListToolbarActionsProps) {
+  const { messages } = useLocale()
+  const csv = messages.workspace.csv
   const { toast } = useToast()
   const [isPending, startTransition] = useTransition()
 
@@ -44,14 +47,14 @@ export function OrderListToolbarActions({ savedViews, currentFilters }: OrderLis
       })
 
       if (!result.success) {
-        toast({ title: "エクスポートできませんでした", description: result.error, variant: "destructive" })
+        toast({ title: csv.failed, description: result.error, variant: "destructive" })
         return
       }
 
       downloadCsv(result.data.filename, result.data.content)
       toast({
-        title: "CSVを出力しました",
-        description: `${result.data.rowCount}件${result.data.truncated ? "（上限200件）" : ""}`,
+        title: csv.success,
+        description: `${csv.rowCount(result.data.rowCount)}${result.data.truncated ? csv.limitSuffix : ""}`,
       })
     })
   }
@@ -74,7 +77,7 @@ export function OrderListToolbarActions({ savedViews, currentFilters }: OrderLis
         variant="outline"
       >
         <Download className="h-3.5 w-3.5" />
-        CSV
+        {csv.label}
       </Button>
     </div>
   )

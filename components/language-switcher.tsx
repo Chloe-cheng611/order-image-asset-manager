@@ -15,7 +15,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
 
   const options: { value: Locale; label: string }[] = [
     { value: "en", label: "EN" },
-    { value: "ja", label: "JA" },
+    { value: "ja", label: "JP" },
   ]
 
   return (

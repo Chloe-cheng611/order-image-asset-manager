@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { getCurrentUser } from "@/lib/auth"
 import { getWorkbenchData } from "@/lib/actions"
+import { getMessages, type Messages } from "@/lib/i18n/messages"
+import { getRequestLocale } from "@/lib/i18n/server"
 import { cn } from "@/lib/utils"
 
 function fmtDate(d?: string | null) {
@@ -28,32 +30,42 @@ function fmtDate(d?: string | null) {
   return `${dt.getFullYear()}/${String(dt.getMonth() + 1).padStart(2, "0")}/${String(dt.getDate()).padStart(2, "0")}`
 }
 
-function reviewStatusBadge(s?: string | null) {
+function reviewStatusBadge(s: string | null | undefined, workbench: Messages["workspace"]["workbench"]) {
   switch (s) {
-    case "in_review": return { label: "レビュー中", cls: "bg-indigo-50 text-indigo-700" }
-    case "reviewed":  return { label: "完了",       cls: "bg-emerald-50 text-emerald-700" }
-    case "blocked":   return { label: "差戻し",     cls: "bg-rose-50 text-rose-700" }
-    default:          return { label: "新規",       cls: "bg-zinc-100 text-zinc-600" }
+    case "in_review":
+      return { label: workbench.reviewStatusBadge.in_review, cls: "bg-indigo-50 text-indigo-700" }
+    case "reviewed":
+      return { label: workbench.reviewStatusBadge.reviewed, cls: "bg-emerald-50 text-emerald-700" }
+    case "blocked":
+      return { label: workbench.reviewStatusBadge.blocked, cls: "bg-rose-50 text-rose-700" }
+    default:
+      return { label: workbench.reviewStatusBadge.new, cls: "bg-zinc-100 text-zinc-600" }
   }
 }
 
-function priorityBadge(p?: string | null) {
+function priorityBadge(p: string | null | undefined, workbench: Messages["workspace"]["workbench"]) {
   switch (p) {
-    case "urgent": return { label: "緊急", cls: "bg-rose-50 text-rose-700" }
-    case "high":   return { label: "高",   cls: "bg-amber-50 text-amber-700" }
-    case "low":    return { label: "低",   cls: "bg-zinc-100 text-zinc-500" }
-    default:       return { label: "通常", cls: "bg-zinc-100 text-zinc-600" }
+    case "urgent":
+      return { label: workbench.priorityBadge.urgent, cls: "bg-rose-50 text-rose-700" }
+    case "high":
+      return { label: workbench.priorityBadge.high, cls: "bg-amber-50 text-amber-700" }
+    case "low":
+      return { label: workbench.priorityBadge.low, cls: "bg-zinc-100 text-zinc-500" }
+    default:
+      return { label: workbench.priorityBadge.normal, cls: "bg-zinc-100 text-zinc-600" }
   }
 }
-
-const PROGRESS_STEPS = ["準備中", "進行中", "レビュー中", "差戻し", "完了"] as const
 
 function progressStep(reviewStatus?: string | null): number {
   switch (reviewStatus) {
-    case "in_review": return 1
-    case "blocked":   return 3
-    case "reviewed":  return 4
-    default:          return 0
+    case "in_review":
+      return 1
+    case "blocked":
+      return 3
+    case "reviewed":
+      return 4
+    default:
+      return 0
   }
 }
 
@@ -63,6 +75,10 @@ interface Props {
 
 export default async function OrderWorkbenchPage({ params }: Props) {
   const user = await getCurrentUser()
+  const locale = await getRequestLocale()
+  const messages = getMessages(locale)
+  const workbench = messages.workspace.workbench
+
   if (!user) redirect("/auth")
 
   const { orderNo } = await params
@@ -77,34 +93,38 @@ export default async function OrderWorkbenchPage({ params }: Props) {
     ? Math.round((reviewSummary.done / reviewSummary.total) * 100)
     : 0
   const currentStep = progressStep(order.reviewStatus)
-  const statusBadge = reviewStatusBadge(order.reviewStatus)
-  const prioBadge = priorityBadge(order.priority)
+  const statusBadge = reviewStatusBadge(order.reviewStatus, workbench)
+  const prioBadge = priorityBadge(order.priority, workbench)
+  const progressStepLabels = workbench.progressSteps
 
   const alerts: Array<{ type: "warning" | "info"; message: string }> = []
-  if (!assetSummary.heroCount) alerts.push({ type: "warning", message: "未設定のメイン画像があります" })
-  if (assetSummary.rejected > 0) alerts.push({ type: "warning", message: `差戻し済みのアセットがあります（${assetSummary.rejected}件）` })
-  if (relationSummary.candidates > 0) alerts.push({ type: "info", message: `未処理の候補リンクがあります（${relationSummary.candidates}件）` })
+  if (!assetSummary.heroCount) alerts.push({ type: "warning", message: workbench.alertPanel.missingHero })
+  if (assetSummary.rejected > 0)
+    alerts.push({ type: "warning", message: workbench.alertPanel.rejectedAssets(assetSummary.rejected) })
+  if (relationSummary.candidates > 0)
+    alerts.push({ type: "info", message: workbench.alertPanel.pendingCandidates(relationSummary.candidates) })
 
   const tabs = [
-    { label: "概要",           href: `/orders/${order.orderNo}`,           active: true },
-    { label: "アセット",       href: `/orders/${order.orderNo}/studio`,    active: false },
-    { label: "レビュー",       href: `/orders/${order.orderNo}/review`,    active: false },
-    { label: "関連",           href: `/orders/${order.orderNo}/relations`, active: false },
-    { label: "アクティビティ", href: `/orders/${order.orderNo}/activity`,  active: false },
-    { label: "設定",           href: "#",                                  active: false },
+    { label: workbench.tabs.overview, href: `/orders/${order.orderNo}`, active: true },
+    { label: workbench.tabs.assets, href: `/orders/${order.orderNo}/studio`, active: false },
+    { label: workbench.tabs.review, href: `/orders/${order.orderNo}/review`, active: false },
+    { label: workbench.tabs.relations, href: `/orders/${order.orderNo}/relations`, active: false },
+    { label: workbench.tabs.activity, href: `/orders/${order.orderNo}/activity`, active: false },
+    { label: workbench.tabs.settings, href: "#", active: false },
   ]
 
   const quickActions = [
-    { label: "アセットスタジオを開く",   href: `/orders/${order.orderNo}/studio`,    Icon: ImageIcon },
-    { label: "レビューキューを開く",     href: `/orders/${order.orderNo}/review`,    Icon: ClipboardCheck },
-    { label: "関連マップを開く",         href: `/orders/${order.orderNo}/relations`, Icon: GitBranch },
-    { label: "アクティビティログを開く", href: `/orders/${order.orderNo}/activity`,  Icon: Activity },
+    { label: workbench.quickActions.openStudio, href: `/orders/${order.orderNo}/studio`, Icon: ImageIcon },
+    { label: workbench.quickActions.openReview, href: `/orders/${order.orderNo}/review`, Icon: ClipboardCheck },
+    { label: workbench.quickActions.openRelations, href: `/orders/${order.orderNo}/relations`, Icon: GitBranch },
+    { label: workbench.quickActions.openActivity, href: `/orders/${order.orderNo}/activity`, Icon: Activity },
   ]
 
   return (
     <WorkspaceShell
       active="workbench"
       currentOrderNo={order.orderNo}
+      description={workbench.description}
       title={order.title}
       userEmail={user.email ?? null}
     >
@@ -116,12 +136,12 @@ export default async function OrderWorkbenchPage({ params }: Props) {
         </span>
         <div className="flex items-center gap-2">
           <Button className="h-8 rounded-lg border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 shadow-none hover:bg-zinc-50" size="sm" variant="outline">
-            編集
+            {workbench.headerActions.edit}
           </Button>
           <Button asChild className="h-8 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700" size="sm">
             <Link href={`/orders/${order.orderNo}/studio`}>
               <Upload className="mr-1.5 h-3 w-3" />
-              アップロード
+              {workbench.headerActions.upload}
             </Link>
           </Button>
         </div>
@@ -130,7 +150,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
       {/* Progress steps */}
       <div className="ops-panel px-5 py-4">
         <div className="flex items-start">
-          {PROGRESS_STEPS.map((step, i) => (
+          {progressStepLabels.map((step, i) => (
             <div key={step} className="flex flex-1 items-start">
               <div className="flex flex-col items-center">
                 <div
@@ -154,7 +174,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                   {step}
                 </span>
               </div>
-              {i < PROGRESS_STEPS.length - 1 && (
+              {i < progressStepLabels.length - 1 && (
                 <div
                   className={cn("mx-1 mt-3.5 h-0.5 flex-1", i < currentStep ? "bg-indigo-600" : "bg-zinc-200")}
                 />
@@ -191,27 +211,27 @@ export default async function OrderWorkbenchPage({ params }: Props) {
             {/* Asset summary */}
             <div className="ops-panel overflow-hidden">
               <div className="border-b border-zinc-100 px-4 py-3">
-                <p className="text-sm font-semibold text-zinc-800">アセットサマリー</p>
+                <p className="text-sm font-semibold text-zinc-800">{workbench.assetSummary.title}</p>
               </div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-4 p-4">
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">総数</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{workbench.assetSummary.total}</p>
                   <p className="mt-1 text-2xl font-semibold text-zinc-900">{assetSummary.total}</p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">メイン画像</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{workbench.assetSummary.hero}</p>
                   <p className={cn("mt-1 text-2xl font-semibold", assetSummary.heroCount ? "text-emerald-600" : "text-rose-600")}>
                     {assetSummary.heroCount ? "✓" : "✗"}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">レビュー待ち</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{workbench.assetSummary.pending}</p>
                   <p className={cn("mt-1 text-2xl font-semibold", assetSummary.pending > 0 ? "text-amber-600" : "text-zinc-900")}>
                     {assetSummary.pending}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">警告あり</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{workbench.assetSummary.alerts}</p>
                   <p className={cn("mt-1 text-2xl font-semibold", assetSummary.needsUpdate + assetSummary.rejected > 0 ? "text-rose-600" : "text-zinc-900")}>
                     {assetSummary.needsUpdate + assetSummary.rejected}
                   </p>
@@ -219,7 +239,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
               </div>
               <div className="border-t border-zinc-100 px-4 py-2.5">
                 <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/studio`}>
-                  アセットスタジオへ →
+                  {workbench.assetSummary.goto}
                 </Link>
               </div>
             </div>
@@ -227,32 +247,32 @@ export default async function OrderWorkbenchPage({ params }: Props) {
             {/* Review summary */}
             <div className="ops-panel overflow-hidden">
               <div className="border-b border-zinc-100 px-4 py-3">
-                <p className="text-sm font-semibold text-zinc-800">レビューサマリー</p>
+                <p className="text-sm font-semibold text-zinc-800">{workbench.reviewSummary.title}</p>
               </div>
               <div className="grid grid-cols-3 gap-2 px-4 pt-4 text-center">
                 <div>
                   <p className="text-2xl font-semibold text-emerald-600">{assetSummary.approved}</p>
-                  <p className="mt-1 text-[11px] text-zinc-400">承認済み</p>
+                  <p className="mt-1 text-[11px] text-zinc-400">{workbench.reviewSummary.approved}</p>
                 </div>
                 <div>
                   <p className="text-2xl font-semibold text-rose-600">{assetSummary.rejected}</p>
-                  <p className="mt-1 text-[11px] text-zinc-400">差戻し</p>
+                  <p className="mt-1 text-[11px] text-zinc-400">{workbench.reviewSummary.rejected}</p>
                 </div>
                 <div>
                   <p className="text-2xl font-semibold text-amber-600">{reviewSummary.pending}</p>
-                  <p className="mt-1 text-[11px] text-zinc-400">未レビュー</p>
+                  <p className="mt-1 text-[11px] text-zinc-400">{workbench.reviewSummary.pending}</p>
                 </div>
               </div>
               <div className="px-4 pb-1 pt-4">
                 <div className="mb-1 flex items-center justify-between text-[11px] text-zinc-400">
-                  <span>進捗</span>
+                  <span>{workbench.reviewSummary.progress}</span>
                   <span>{reviewPercent}%</span>
                 </div>
                 <Progress className="h-1.5" value={reviewPercent} />
               </div>
               <div className="border-t border-zinc-100 px-4 py-2.5">
                 <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/review`}>
-                  レビューキューへ →
+                  {workbench.reviewSummary.goto}
                 </Link>
               </div>
             </div>
@@ -261,14 +281,14 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {/* Relation summary */}
           <div className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
-              <p className="text-sm font-semibold text-zinc-800">関連サマリー</p>
+              <p className="text-sm font-semibold text-zinc-800">{workbench.relationSummary.title}</p>
             </div>
             <div className="grid grid-cols-4 gap-2 px-4 py-4 text-center">
               {[
-                { label: "同一",   value: relationSummary.same },
-                { label: "関連",   value: relationSummary.relations },
-                { label: "参照",   value: relationSummary.references },
-                { label: "候補",   value: relationSummary.candidates },
+                { label: workbench.relationSummary.same, value: relationSummary.same },
+                { label: workbench.relationSummary.relations, value: relationSummary.relations },
+                { label: workbench.relationSummary.references, value: relationSummary.references },
+                { label: workbench.relationSummary.candidates, value: relationSummary.candidates },
               ].map(({ label, value }) => (
                 <div key={label}>
                   <p className="text-2xl font-semibold text-zinc-900">{value}</p>
@@ -278,7 +298,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
             </div>
             <div className="border-t border-zinc-100 px-4 py-2.5">
               <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/relations`}>
-                関連マップへ →
+                {workbench.relationSummary.goto}
               </Link>
             </div>
           </div>
@@ -287,7 +307,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {alerts.length > 0 && (
             <div className="ops-panel overflow-hidden">
               <div className="border-b border-zinc-100 px-4 py-3">
-                <p className="text-sm font-semibold text-zinc-800">注意事項・アラート</p>
+                <p className="text-sm font-semibold text-zinc-800">{workbench.alertPanel.title}</p>
               </div>
               <div className="divide-y divide-zinc-50">
                 {alerts.map(({ type, message }) => (
@@ -303,7 +323,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
               </div>
               <div className="border-t border-zinc-100 px-4 py-2.5">
                 <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/activity`}>
-                  すべてのアラートを表示 →
+                  {workbench.alertPanel.viewAll}
                 </Link>
               </div>
             </div>
@@ -312,7 +332,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {/* Recent activity */}
           <div className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
-              <p className="text-sm font-semibold text-zinc-800">最近のアクティビティ</p>
+              <p className="text-sm font-semibold text-zinc-800">{workbench.recentActivity.title}</p>
             </div>
             <div className="divide-y divide-zinc-50">
               {recentActivity.map((entry) => (
@@ -331,13 +351,13 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                 </div>
               ))}
               {recentActivity.length === 0 && (
-                <div className="px-4 py-8 text-center text-sm text-zinc-400">アクティビティはまだありません。</div>
+                <div className="px-4 py-8 text-center text-sm text-zinc-400">{workbench.recentActivity.empty}</div>
               )}
             </div>
             {recentActivity.length > 0 && (
               <div className="border-t border-zinc-100 px-4 py-2.5">
                 <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/activity`}>
-                  すべてのアクティビティを表示 →
+                  {workbench.recentActivity.viewAll}
                 </Link>
               </div>
             )}
@@ -346,15 +366,15 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {/* Collapsible order details */}
           <details className="group ops-panel overflow-hidden">
             <summary className="flex cursor-pointer select-none list-none items-center justify-between px-4 py-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-50 [&::-webkit-details-marker]:hidden">
-              注文の詳細情報
+              {workbench.details.title}
               <ChevronRight className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-90" />
             </summary>
             <div className="grid gap-3 px-4 pb-4 pt-1 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                { label: "ブランド名",   value: order.brand },
-                { label: "シーズン",     value: order.season },
-                { label: "カテゴリ",     value: order.category },
-                { label: "販売チャネル", value: order.channel },
+                { label: workbench.details.brand, value: order.brand },
+                { label: workbench.details.season, value: order.season },
+                { label: workbench.details.category, value: order.category },
+                { label: workbench.details.channel, value: order.channel },
               ].map(({ label, value }) => (
                 <div key={label} className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
                   <p className="text-[11px] uppercase tracking-wide text-zinc-400">{label}</p>
@@ -370,40 +390,40 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {/* Order summary */}
           <div className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
-              <p className="ops-kicker">注文サマリー</p>
+              <p className="ops-kicker">{workbench.orderSummary.title}</p>
             </div>
             <div className="divide-y divide-zinc-50 px-4">
               <div className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-zinc-500">注文番号</span>
+                <span className="text-zinc-500">{workbench.orderSummary.orderNo}</span>
                 <span className="font-mono text-xs font-medium text-zinc-800">{order.orderNo}</span>
               </div>
               <div className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-zinc-500">ステータス</span>
+                <span className="text-zinc-500">{workbench.orderSummary.status}</span>
                 <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", statusBadge.cls)}>
                   {statusBadge.label}
                 </span>
               </div>
               <div className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-zinc-500">優先度</span>
+                <span className="text-zinc-500">{workbench.orderSummary.priority}</span>
                 <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", prioBadge.cls)}>
                   {prioBadge.label}
                 </span>
               </div>
               <div className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-zinc-500">担当者</span>
-                <span className="font-medium text-zinc-800">{order.assigneeId ? "—" : "未設定"}</span>
+                <span className="text-zinc-500">{workbench.orderSummary.assignee}</span>
+                <span className="font-medium text-zinc-800">{order.assigneeId ? "—" : workbench.orderSummary.unassigned}</span>
               </div>
               <div className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-zinc-500">作成日</span>
+                <span className="text-zinc-500">{workbench.orderSummary.createdAt}</span>
                 <span className="font-medium text-zinc-800">{fmtDate(order.createdDate || order.createdAt)}</span>
               </div>
               <div className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-zinc-500">更新日</span>
+                <span className="text-zinc-500">{workbench.orderSummary.updatedAt}</span>
                 <span className="font-medium text-zinc-800">{fmtDate(order.updatedDate || order.updatedAt)}</span>
               </div>
               {order.dueAt && (
                 <div className="flex items-center justify-between py-2.5 text-sm">
-                  <span className="text-zinc-500">期日</span>
+                  <span className="text-zinc-500">{workbench.orderSummary.dueAt}</span>
                   <span className="font-medium text-zinc-800">{fmtDate(order.dueAt)}</span>
                 </div>
               )}
@@ -413,7 +433,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {/* Quick actions */}
           <div className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
-              <p className="ops-kicker">クイックアクション</p>
+              <p className="ops-kicker">{workbench.quickActions.title}</p>
             </div>
             <div className="grid gap-1.5 p-3">
               {quickActions.map(({ label, href, Icon }) => (
@@ -436,9 +456,9 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {/* Asset preview */}
           <div className="ops-panel overflow-hidden">
             <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
-              <p className="ops-kicker">アセットプレビュー</p>
+              <p className="ops-kicker">{workbench.assetPreview.title}</p>
               <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/studio`}>
-                すべて見る →
+                {workbench.assetPreview.viewAll}
               </Link>
             </div>
             <div className="grid grid-cols-3 gap-2 p-3">
@@ -463,7 +483,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                   className="ops-focus-ring col-span-3 flex items-center justify-center rounded-lg border border-dashed border-zinc-200 py-8 text-sm text-zinc-400 hover:bg-zinc-50"
                   href={`/orders/${order.orderNo}/studio`}
                 >
-                  アセットを追加
+                  {workbench.assetPreview.addAsset}
                 </Link>
               )}
             </div>

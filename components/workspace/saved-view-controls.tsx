@@ -5,6 +5,7 @@ import { Bookmark, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { useLocale } from "@/components/providers/locale-provider"
 import { useToast } from "@/hooks/use-toast"
 import { deleteSavedView, saveSavedView } from "@/lib/actions"
 import type { JsonValue, SavedView, SavedViewScope } from "@/lib/types"
@@ -40,6 +41,8 @@ export function SavedViewControls({
   onApply,
   className,
 }: SavedViewControlsProps) {
+  const { messages } = useLocale()
+  const savedView = messages.workspace.savedView
   const { toast } = useToast()
   const [views, setViews] = useState(savedViews)
   const [name, setName] = useState("")
@@ -54,7 +57,7 @@ export function SavedViewControls({
     startTransition(async () => {
       const result = await saveSavedView({ scope, name: nextName, filters: currentFilters, orderNo })
       if (!result.success) {
-        toast({ title: "ビューを保存できませんでした", description: result.error, variant: "destructive" })
+        toast({ title: savedView.toasts.saveFailed, description: result.error, variant: "destructive" })
         return
       }
 
@@ -64,7 +67,7 @@ export function SavedViewControls({
       })
       setSelectedId(result.data.savedView.id)
       setName("")
-      toast({ title: "ビューを保存しました", description: result.data.savedView.name })
+      toast({ title: savedView.toasts.saveSuccess, description: result.data.savedView.name })
     })
   }
 
@@ -84,12 +87,12 @@ export function SavedViewControls({
     startTransition(async () => {
       const result = await deleteSavedView(selectedView.id)
       if (!result.success) {
-        toast({ title: "ビューを削除できませんでした", description: result.error, variant: "destructive" })
+        toast({ title: savedView.toasts.deleteFailed, description: result.error, variant: "destructive" })
         return
       }
       setViews((cur) => cur.filter((view) => view.id !== selectedView.id))
       setSelectedId("")
-      toast({ title: "ビューを削除しました" })
+      toast({ title: savedView.toasts.deleteSuccess })
     })
   }
 
@@ -106,7 +109,7 @@ export function SavedViewControls({
             onKeyDown={(event) => {
               if (event.key === "Enter") handleSave()
             }}
-            placeholder="ビュー名"
+            placeholder={savedView.namePlaceholder}
             value={name}
           />
         </div>
@@ -118,7 +121,7 @@ export function SavedViewControls({
           type="button"
           variant="outline"
         >
-          保存
+          {savedView.save}
         </Button>
         <select
           className="h-8 max-w-44 rounded-lg border border-zinc-200 bg-white px-2 text-xs text-zinc-600 outline-none focus:ring-1 focus:ring-indigo-300"
@@ -126,7 +129,7 @@ export function SavedViewControls({
           onChange={(event) => setSelectedId(event.target.value)}
           value={selectedId}
         >
-          <option value="">保存済みビュー</option>
+          <option value="">{savedView.savedViewsOption}</option>
           {views.map((view) => (
             <option key={view.id} value={view.id}>
               {view.name}
@@ -141,14 +144,14 @@ export function SavedViewControls({
           type="button"
           variant="outline"
         >
-          適用
+          {savedView.apply}
         </Button>
         <Button
           className="h-8 w-8 rounded-lg border-zinc-200 bg-white p-0 text-zinc-400 shadow-none hover:text-rose-600"
           disabled={!selectedView || isPending}
           onClick={handleDelete}
           size="sm"
-          title="ビューを削除"
+          title={savedView.deleteTitle}
           type="button"
           variant="outline"
         >

@@ -26,7 +26,6 @@ import type {
   CandidateStatus,
   Comment,
   CommentEntityType,
-  CommentThread,
   ImageAsset,
   JsonValue,
   Link,
@@ -186,6 +185,16 @@ type NotificationWithDetails = NotificationRow & {
   order_no?: string
   order_title?: string
 }
+type ProfileLookupRow = {
+  id: string
+  email?: string | null
+  display_name?: string | null
+  avatar_url?: string | null
+}
+type NotificationQueryRow = NotificationRow & {
+  comment?: { author_id?: string | null } | Array<{ author_id?: string | null }> | null
+  order?: { order_no?: string | null; title?: string | null } | Array<{ order_no?: string | null; title?: string | null }> | null
+}
 type AssetWorkflowActionResult = {
   success: boolean
   error?: string
@@ -287,7 +296,12 @@ function normalizeCommentEntityType(value: string | null | undefined): CommentEn
   return commentEntityTypes.includes(value as CommentEntityType) ? (value as CommentEntityType) : "order"
 }
 
-function formatComment(row: CommentWithAuthor, intlLocale: string): Comment {
+function unwrapRelation<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null
+  return Array.isArray(value) ? value[0] ?? null : value
+}
+
+function formatComment(row: CommentWithAuthor): Comment {
   return {
     id: row.id,
     orderId: row.order_id,
@@ -1932,6 +1946,7 @@ export async function getActivityLogData(orderNo: string, input: {
       linkEvents: statsSource.filter((row) => row.entry_type === "link").length,
       candidateEvents: statsSource.filter((row) => row.entry_type === "candidate").length,
       tagEvents: statsSource.filter((row) => row.entry_type === "tag").length,
+      commentEvents: statsSource.filter((row) => row.entry_type === "comment").length,
       orderEvents: statsSource.filter((row) => row.entry_type === "order").length,
     },
     savedViews,
@@ -2465,10 +2480,14 @@ export async function getNotificationsForCurrentUser(
     return { data: null, error: error.message }
   }
 
+  const rows = (data ?? []) as NotificationQueryRow[]
+
   // Fetch author profiles separately
-  const authorIds = (data || []).map((n: any) => n.comment?.author_id).filter(Boolean)
+  const authorIds = rows
+    .map((notification) => unwrapRelation(notification.comment)?.author_id)
+    .filter((authorId): authorId is string => Boolean(authorId))
   const uniqueAuthorIds = [...new Set(authorIds)]
-  let profileMap: Record<string, any> = {}
+  let profileMap: Record<string, ProfileLookupRow> = {}
 
   if (uniqueAuthorIds.length > 0) {
     const { data: profiles } = await client
@@ -2477,13 +2496,15 @@ export async function getNotificationsForCurrentUser(
       .in("id", uniqueAuthorIds)
 
     if (profiles) {
-      profileMap = Object.fromEntries(profiles.map((p: any) => [p.id, p]))
+      profileMap = Object.fromEntries((profiles as ProfileLookupRow[]).map((profile) => [profile.id, profile]))
     }
   }
 
-  const notifications = (data || [])
-    .map((row: any) => {
-      const profile = profileMap[row.comment?.author_id]
+  const notifications = rows
+    .map((row) => {
+      const comment = unwrapRelation(row.comment)
+      const order = unwrapRelation(row.order)
+      const profile = comment?.author_id ? profileMap[comment.author_id] : undefined
       return {
         id: row.id,
         recipient_id: row.recipient_id,
@@ -2492,12 +2513,12 @@ export async function getNotificationsForCurrentUser(
         entity_id: row.entity_id,
         order_id: row.order_id,
         comment_id: row.comment_id,
-        author_id: row.comment?.author_id,
+        author_id: comment?.author_id ?? undefined,
         author_email: profile?.email,
         author_display_name: profile?.display_name,
         author_avatar_url: profile?.avatar_url,
-        order_no: row.order?.order_no,
-        order_title: row.order?.title,
+        order_no: order?.order_no ?? undefined,
+        order_title: order?.title ?? undefined,
         is_read: row.is_read,
         read_at: row.read_at,
         created_at: row.created_at,
@@ -2542,7 +2563,6 @@ export async function getCommentsForEntity(
   entityId: string,
 ): Promise<ReadActionResult<Comment[]>> {
   const client = await createClient()
-  const intlLocale = await getFormattingLocale()
 
   const { data, error } = await client
     .from("comments")
@@ -2573,8 +2593,9 @@ export async function getCommentsForEntity(
   }
 
   // Fetch author profiles separately
-  const authorIds = [...new Set((data || []).map((c: any) => c.author_id))]
-  let profileMap: Record<string, any> = {}
+  const rows = (data ?? []) as CommentRow[]
+  const authorIds = [...new Set(rows.map((comment) => comment.author_id))]
+  let profileMap: Record<string, ProfileLookupRow> = {}
 
   if (authorIds.length > 0) {
     const { data: profiles } = await client
@@ -2583,12 +2604,12 @@ export async function getCommentsForEntity(
       .in("id", authorIds)
 
     if (profiles) {
-      profileMap = Object.fromEntries(profiles.map((p: any) => [p.id, p]))
+      profileMap = Object.fromEntries((profiles as ProfileLookupRow[]).map((profile) => [profile.id, profile]))
     }
   }
 
-  const comments = (data || [])
-    .map((row: any) => {
+  const comments = rows
+    .map((row) => {
       const profile = profileMap[row.author_id]
       return {
         id: row.id,
@@ -2608,7 +2629,7 @@ export async function getCommentsForEntity(
         deleted_at: row.deleted_at,
       } as CommentWithAuthor
     })
-    .map((row) => formatComment(row, intlLocale))
+    .map((row) => formatComment(row))
 
   return { data: comments, error: null }
 }
@@ -2622,7 +2643,6 @@ export async function createComment(
   rejectionReasonId?: string | null,
 ): Promise<ActionResult<Comment>> {
   const client = await createClient()
-  const intlLocale = await getFormattingLocale()
 
   const { data, error } = await client.rpc("create_comment", {
     p_order_id: orderId,
@@ -2676,8 +2696,7 @@ export async function createComment(
       author_email: profile?.email,
       author_display_name: profile?.display_name,
       author_avatar_url: profile?.avatar_url,
-    } as CommentWithAuthor,
-    intlLocale
+    } as CommentWithAuthor
   )
 
   return { success: true, data: comment }
@@ -2690,7 +2709,6 @@ export async function updateComment(
   rejectionReasonId?: string | null,
 ): Promise<ActionResult<Comment>> {
   const client = await createClient()
-  const intlLocale = await getFormattingLocale()
 
   const { error } = await client.rpc("update_comment", {
     p_comment_id: commentId,
@@ -2742,8 +2760,7 @@ export async function updateComment(
       author_email: profile?.email,
       author_display_name: profile?.display_name,
       author_avatar_url: profile?.avatar_url,
-    } as CommentWithAuthor,
-    intlLocale
+    } as CommentWithAuthor
   )
 
   return { success: true, data: comment }

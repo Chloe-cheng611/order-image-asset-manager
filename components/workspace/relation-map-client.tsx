@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useMemo, useState, useTransition, type CSSProperties } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from "react"
 import {
   Check,
   ClipboardList,
@@ -11,6 +11,7 @@ import {
   ImageIcon,
   Layers,
   Link2,
+  Maximize2,
   Minus,
   Package,
   Plus,
@@ -18,20 +19,26 @@ import {
   Search,
   Sparkles,
   X,
+  ZoomIn,
+  ZoomOut,
   type LucideIcon,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { RemoveLinkDialog } from "@/components/remove-link-dialog"
+import { useLocale } from "@/components/providers/locale-provider"
 import { useToast } from "@/hooks/use-toast"
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh"
 import { addLink, removeLink, resolveCandidate } from "@/lib/actions"
 import { canResolveCandidate } from "@/lib/permissions"
+import type { Messages } from "@/lib/i18n/messages"
 import { cn } from "@/lib/utils"
 import type { Candidate, LinkType, ProfileRole, RelationEdge, RelationMapData } from "@/lib/types"
 
 type GroupKey = LinkType | "referencedBy" | "candidates"
 type RelationItemKind = "link" | "candidate"
+type RelationMapMessages = Messages["workspace"]["relationMap"]
 
 interface GroupConfig {
   key: GroupKey
@@ -68,7 +75,7 @@ interface PositionedItem {
 }
 
 const CANVAS_WIDTH = 1040
-const CANVAS_HEIGHT = 660
+const CANVAS_HEIGHT = 720
 const NODE_WIDTH = 250
 const NODE_HEIGHT = 66
 const CENTER_WIDTH = 240
@@ -77,85 +84,75 @@ const CENTER_LEFT = 400
 const CENTER_TOP = 262
 const MAX_VISIBLE_PER_GROUP = 4
 
-const GROUP_CONFIGS: GroupConfig[] = [
-  {
-    key: "same",
-    label: "同一グループ",
-    icon: Layers,
-    lineColor: "#10b981",
-    borderCls: "border-emerald-300",
-    bgCls: "bg-emerald-50",
-    textCls: "text-emerald-700",
-    badgeCls: "bg-emerald-50 text-emerald-700",
-    selectedCls: "border-emerald-500 bg-emerald-50 shadow-emerald-100",
-    canAdd: true,
-    canRemove: true,
-  },
-  {
-    key: "relations",
-    label: "関連",
-    icon: GitBranch,
-    lineColor: "#2563eb",
-    borderCls: "border-blue-300",
-    bgCls: "bg-blue-50",
-    textCls: "text-blue-700",
-    badgeCls: "bg-blue-50 text-blue-700",
-    selectedCls: "border-blue-500 bg-blue-50 shadow-blue-100",
-    canAdd: true,
-    canRemove: true,
-  },
-  {
-    key: "references",
-    label: "参照",
-    icon: ExternalLink,
-    lineColor: "#f97316",
-    borderCls: "border-orange-300",
-    bgCls: "bg-orange-50",
-    textCls: "text-orange-700",
-    badgeCls: "bg-orange-50 text-orange-700",
-    selectedCls: "border-orange-500 bg-orange-50 shadow-orange-100",
-    canAdd: true,
-    canRemove: true,
-  },
-  {
-    key: "referencedBy",
-    label: "参照されている",
-    icon: Link2,
-    lineColor: "#7c3aed",
-    borderCls: "border-violet-300",
-    bgCls: "bg-violet-50",
-    textCls: "text-violet-700",
-    badgeCls: "bg-violet-50 text-violet-700",
-    selectedCls: "border-violet-500 bg-violet-50 shadow-violet-100",
-    canAdd: false,
-    canRemove: false,
-  },
-  {
-    key: "candidates",
-    label: "リンク候補",
-    icon: Sparkles,
-    lineColor: "#94a3b8",
-    borderCls: "border-zinc-300",
-    bgCls: "bg-zinc-100",
-    textCls: "text-zinc-600",
-    badgeCls: "bg-zinc-100 text-zinc-600",
-    selectedCls: "border-zinc-500 bg-zinc-50 shadow-zinc-100",
-    canAdd: false,
-    canRemove: false,
-    dashed: true,
-  },
-]
-
-const GROUP_BY_KEY = new Map<GroupKey, GroupConfig>(GROUP_CONFIGS.map((cfg) => [cfg.key, cfg]))
-
-const REVIEW_STATUS_LABEL: Record<string, string> = {
-  active: "進行中",
-  pending: "準備中",
-  completed: "完了",
-  new: "新規",
-  in_review: "レビュー中",
-  reviewed: "完了",
-  blocked: "差戻し",
+function buildGroupConfigs(relation: RelationMapMessages): GroupConfig[] {
+  return [
+    {
+      key: "same",
+      label: relation.groupLabels.same,
+      icon: Layers,
+      lineColor: "#10b981",
+      borderCls: "border-emerald-300",
+      bgCls: "bg-emerald-50",
+      textCls: "text-emerald-700",
+      badgeCls: "bg-emerald-50 text-emerald-700",
+      selectedCls: "border-emerald-500 bg-emerald-50 shadow-emerald-100",
+      canAdd: true,
+      canRemove: true,
+    },
+    {
+      key: "relations",
+      label: relation.groupLabels.relations,
+      icon: GitBranch,
+      lineColor: "#2563eb",
+      borderCls: "border-blue-300",
+      bgCls: "bg-blue-50",
+      textCls: "text-blue-700",
+      badgeCls: "bg-blue-50 text-blue-700",
+      selectedCls: "border-blue-500 bg-blue-50 shadow-blue-100",
+      canAdd: true,
+      canRemove: true,
+    },
+    {
+      key: "references",
+      label: relation.groupLabels.references,
+      icon: ExternalLink,
+      lineColor: "#f97316",
+      borderCls: "border-orange-300",
+      bgCls: "bg-orange-50",
+      textCls: "text-orange-700",
+      badgeCls: "bg-orange-50 text-orange-700",
+      selectedCls: "border-orange-500 bg-orange-50 shadow-orange-100",
+      canAdd: true,
+      canRemove: true,
+    },
+    {
+      key: "referencedBy",
+      label: relation.groupLabels.referencedBy,
+      icon: Link2,
+      lineColor: "#7c3aed",
+      borderCls: "border-violet-300",
+      bgCls: "bg-violet-50",
+      textCls: "text-violet-700",
+      badgeCls: "bg-violet-50 text-violet-700",
+      selectedCls: "border-violet-500 bg-violet-50 shadow-violet-100",
+      canAdd: false,
+      canRemove: false,
+    },
+    {
+      key: "candidates",
+      label: relation.groupLabels.candidates,
+      icon: Sparkles,
+      lineColor: "#94a3b8",
+      borderCls: "border-zinc-300",
+      bgCls: "bg-zinc-100",
+      textCls: "text-zinc-600",
+      badgeCls: "bg-zinc-100 text-zinc-600",
+      selectedCls: "border-zinc-500 bg-zinc-50 shadow-zinc-100",
+      canAdd: false,
+      canRemove: false,
+      dashed: true,
+    },
+  ]
 }
 
 const REVIEW_STATUS_CLS: Record<string, string> = {
@@ -166,12 +163,6 @@ const REVIEW_STATUS_CLS: Record<string, string> = {
   in_review: "bg-blue-50 text-blue-700",
   reviewed: "bg-emerald-50 text-emerald-700",
   blocked: "bg-rose-50 text-rose-700",
-}
-
-const CONFIDENCE_LABEL: Record<string, string> = {
-  high: "高",
-  medium: "中",
-  low: "低",
 }
 
 const CONFIDENCE_CLS: Record<string, string> = {
@@ -192,9 +183,9 @@ function getCandidateRelatedId(candidate: Candidate, centerId: string) {
 
 function getItemPosition(groupKey: GroupKey, index: number, visibleCount: number) {
   if (groupKey === "same") return { x: 44, y: 78 + index * 76 }
-  if (groupKey === "references") return { x: 44, y: 374 + index * 76 }
+  if (groupKey === "references") return { x: 44, y: 380 + index * 76 }
   if (groupKey === "relations") return { x: 746, y: 78 + index * 76 }
-  if (groupKey === "candidates") return { x: 746, y: 374 + index * 76 }
+  if (groupKey === "candidates") return { x: 746, y: 380 + index * 76 }
 
   const columns = Math.min(2, Math.max(1, visibleCount))
   const totalWidth = columns * NODE_WIDTH + (columns - 1) * 28
@@ -202,7 +193,7 @@ function getItemPosition(groupKey: GroupKey, index: number, visibleCount: number
 
   return {
     x: startX + (index % 2) * (NODE_WIDTH + 28),
-    y: 530 + Math.floor(index / 2) * 76,
+    y: 590 + Math.floor(index / 2) * 76,
   }
 }
 
@@ -216,7 +207,7 @@ function getGroupLabelPosition(groupKey: GroupKey, visibleCount: number) {
   return { x: pos.x, y: 494, width: Math.min(2, Math.max(1, visibleCount)) === 2 ? NODE_WIDTH * 2 + 28 : NODE_WIDTH }
 }
 
-function statusBadge(status?: string | null) {
+function statusBadge(status: string | null | undefined, relation: RelationMapMessages) {
   if (!status) return null
 
   return (
@@ -226,7 +217,7 @@ function statusBadge(status?: string | null) {
         REVIEW_STATUS_CLS[status] ?? "bg-zinc-100 text-zinc-600",
       )}
     >
-      {REVIEW_STATUS_LABEL[status] ?? status}
+      {relation.reviewStatus[status as keyof typeof relation.reviewStatus] ?? status}
     </span>
   )
 }
@@ -288,7 +279,7 @@ function buildPath({ item, x, y }: PositionedItem) {
   }
 }
 
-function RelationPaths({ items }: { items: PositionedItem[] }) {
+function RelationPaths({ items, relation }: { items: PositionedItem[]; relation: RelationMapMessages }) {
   return (
     <svg
       aria-hidden="true"
@@ -297,6 +288,8 @@ function RelationPaths({ items }: { items: PositionedItem[] }) {
     >
       {items.map((positioned) => {
         const connector = buildPath(positioned)
+        const midX = (connector.start.x + connector.target.x) / 2
+        const midY = (connector.start.y + connector.target.y) / 2
 
         return (
           <g key={positioned.item.key}>
@@ -310,6 +303,31 @@ function RelationPaths({ items }: { items: PositionedItem[] }) {
             />
             <circle cx={connector.start.x} cy={connector.start.y} fill="white" r="4" stroke={positioned.cfg.lineColor} strokeWidth="2" />
             <circle cx={connector.target.x} cy={connector.target.y} fill="white" r="4" stroke={positioned.cfg.lineColor} strokeWidth="2" />
+
+            {positioned.item.kind === "candidate" && positioned.item.candidate && (
+              <g>
+                <rect
+                  x={midX - 16}
+                  y={midY - 9}
+                  width={32}
+                  height={16}
+                  rx={6}
+                  fill="white"
+                  stroke={positioned.cfg.lineColor}
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={midX}
+                  y={midY + 4}
+                  fontSize={9}
+                  fill={positioned.cfg.lineColor}
+                  textAnchor="middle"
+                  fontWeight="600"
+                >
+                  {relation.confidenceLevel[positioned.item.candidate.confidence as keyof typeof relation.confidenceLevel] ?? "?"}
+                </text>
+              </g>
+            )}
           </g>
         )
       })}
@@ -321,11 +339,13 @@ function RelationNodeCard({
   item,
   cfg,
   isSelected,
+  relation,
   onSelect,
 }: {
   item: RelationMapItem
   cfg: GroupConfig
   isSelected: boolean
+  relation: RelationMapMessages
   onSelect: () => void
 }) {
   const Icon = cfg.icon
@@ -354,10 +374,10 @@ function RelationNodeCard({
                 CONFIDENCE_CLS[item.candidate.confidence] ?? "bg-zinc-100 text-zinc-600",
               )}
             >
-              候補 {CONFIDENCE_LABEL[item.candidate.confidence] ?? item.candidate.confidence}
+              {relation.candidatePrefix} {relation.confidenceLevel[item.candidate.confidence as keyof typeof relation.confidenceLevel] ?? item.candidate.confidence}
             </span>
           ) : (
-            statusBadge(item.status)
+            statusBadge(item.status, relation)
           )}
         </span>
       </span>
@@ -365,7 +385,7 @@ function RelationNodeCard({
   )
 }
 
-function CenterNode({ data }: { data: RelationMapData }) {
+function CenterNode({ data, relation }: { data: RelationMapData; relation: RelationMapMessages }) {
   return (
     <div
       className="absolute flex items-center gap-3 rounded-lg border-2 border-indigo-500 bg-white px-4 py-4 text-left shadow-lg shadow-indigo-100"
@@ -377,16 +397,16 @@ function CenterNode({ data }: { data: RelationMapData }) {
       <div className="min-w-0 flex-1">
         <p className="font-mono text-[11px] font-semibold text-indigo-600">{data.center.orderNo}</p>
         <p className="mt-1 line-clamp-2 text-sm font-semibold leading-5 text-zinc-950">{data.center.title}</p>
-        <div className="mt-2">{statusBadge(data.center.status)}</div>
+        <div className="mt-2">{statusBadge(data.center.status, relation)}</div>
       </div>
     </div>
   )
 }
 
-function EmptyGroup({ cfg }: { cfg: GroupConfig }) {
+function EmptyGroup({ cfg, relation }: { cfg: GroupConfig; relation: RelationMapMessages }) {
   return (
     <div className={cn("flex h-[66px] items-center justify-center rounded-lg border border-dashed bg-white/70 text-xs", cfg.borderCls, cfg.textCls)}>
-      0件
+      {relation.empty.zeroItems}
     </div>
   )
 }
@@ -407,11 +427,17 @@ function DetailRows({ rows }: { rows: Array<{ label: string; value: string | num
 interface RelationMapClientProps {
   data: RelationMapData
   userRole: ProfileRole
+  availableOrders: Array<{ id: string; orderNo: string; title: string }>
 }
 
-export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
+export function RelationMapClient({ data, userRole, availableOrders }: RelationMapClientProps) {
   const router = useRouter()
   const { toast } = useToast()
+  const { messages } = useLocale()
+  const relation = messages.workspace.relationMap
+
+  const GROUP_CONFIGS = useMemo(() => buildGroupConfigs(relation), [relation])
+  const GROUP_BY_KEY = useMemo(() => new Map<GroupKey, GroupConfig>(GROUP_CONFIGS.map((cfg) => [cfg.key, cfg])), [GROUP_CONFIGS])
 
   useRealtimeRefresh("order_links", `source_order_id=eq.${data.center.id}`)
   useRealtimeRefresh("order_links", `target_order_id=eq.${data.center.id}`)
@@ -425,6 +451,29 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
   const [newLinkOrderNo, setNewLinkOrderNo] = useState("")
   const [search, setSearch] = useState("")
   const [isPending, startTransition] = useTransition()
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [addLinkSearch, setAddLinkSearch] = useState("")
+  const [showAddSuggestions, setShowAddSuggestions] = useState(false)
+  const [pendingRemoveLink, setPendingRemoveLink] = useState<{
+    id: string
+    orderNo: string
+    title: string
+  } | null>(null)
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const handler = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      setZoom((z) => Math.min(2, Math.max(0.4, z - e.deltaY * 0.001)))
+    }
+    el.addEventListener("wheel", handler, { passive: false })
+    return () => el.removeEventListener("wheel", handler)
+  }, [])
 
   const centerId = data.center.id
   const canWrite = canResolveCandidate(userRole)
@@ -519,23 +568,23 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
   const selectedConfig = selectedItem ? GROUP_BY_KEY.get(selectedItem.groupKey) ?? null : null
 
   const summaryStats = [
-    { label: "同一グループ", count: sameLinks.length, cfg: GROUP_BY_KEY.get("same") },
-    { label: "関連", count: relationLinks.length, cfg: GROUP_BY_KEY.get("relations") },
-    { label: "参照", count: referenceLinks.length, cfg: GROUP_BY_KEY.get("references") },
-    { label: "参照されている", count: referencedByLinks.length, cfg: GROUP_BY_KEY.get("referencedBy") },
-    { label: "リンク候補", count: candidates.length, cfg: GROUP_BY_KEY.get("candidates") },
+    { label: relation.summary.sameGroup, count: sameLinks.length, cfg: GROUP_BY_KEY.get("same") },
+    { label: relation.summary.relations, count: relationLinks.length, cfg: GROUP_BY_KEY.get("relations") },
+    { label: relation.summary.references, count: referenceLinks.length, cfg: GROUP_BY_KEY.get("references") },
+    { label: relation.summary.referencedBy, count: referencedByLinks.length, cfg: GROUP_BY_KEY.get("referencedBy") },
+    { label: relation.summary.candidates, count: candidates.length, cfg: GROUP_BY_KEY.get("candidates") },
   ]
 
   const handleRemoveLink = (linkId: string) => {
     startTransition(async () => {
       const result = await removeLink(linkId)
       if (!result.success) {
-        toast({ title: "リンクの削除に失敗しました", description: result.error, variant: "destructive" })
+        toast({ title: relation.messages.removeLinkFailed, description: result.error, variant: "destructive" })
         return
       }
       setRemovedLinkIds((prev) => new Set([...prev, linkId]))
       if (selectedItem?.link?.id === linkId) setSelectedItemKey(null)
-      toast({ title: "リンクを削除しました" })
+      toast({ title: relation.messages.linkRemoved })
       router.refresh()
     })
   }
@@ -548,10 +597,10 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
     startTransition(async () => {
       const result = await addLink(centerId, orderNo, addingToType)
       if (!result.success) {
-        toast({ title: "リンクの追加に失敗しました", description: result.error, variant: "destructive" })
+        toast({ title: relation.messages.addLinkFailed, description: result.error, variant: "destructive" })
         return
       }
-      toast({ title: "リンクを追加しました", description: `${orderNo} を追加しました。` })
+      toast({ title: relation.messages.linkAdded, description: relation.messages.addedDescription(orderNo) })
       setAddingToType(null)
       setNewLinkOrderNo("")
       router.refresh()
@@ -567,21 +616,38 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
     startTransition(async () => {
       const result = await resolveCandidate(candidate.id, status)
       if (!result.success) {
-        toast({ title: "候補の処理に失敗しました", description: result.error, variant: "destructive" })
+        toast({ title: relation.messages.candidateProcessFailed, description: result.error, variant: "destructive" })
         return
       }
 
       setCandidates((prev) => prev.filter((item) => item.id !== candidate.id))
       if (selectedItem?.candidate?.id === candidate.id) setSelectedItemKey(null)
 
-      const labels = { accepted: "採用", rejected: "拒否", dismissed: "無視" }
-      toast({ title: `候補を${labels[status]}しました`, description: candidate.orderNo })
+      const titles = {
+        accepted: relation.messages.candidateAccepted,
+        rejected: relation.messages.candidateRejected,
+        dismissed: relation.messages.candidateDismissed,
+      }
+      toast({ title: titles[status], description: candidate.orderNo })
       if (status === "accepted") router.refresh()
     })
   }
 
   const selectedOrderNo = selectedItem?.orderNo ?? data.center.orderNo
   const selectedTitle = selectedItem?.title ?? data.center.title
+
+  const addLinkSuggestions = useMemo(() => {
+    const q = addLinkSearch.trim().toLowerCase()
+    if (!q || q.length < 1) return []
+    return availableOrders
+      .filter(
+        (o) =>
+          o.orderNo !== data.center.orderNo &&
+          !activeLinks.some((l) => getRelatedId(l, centerId) === o.id) &&
+          (o.orderNo.toLowerCase().includes(q) || o.title.toLowerCase().includes(q)),
+      )
+      .slice(0, 6)
+  }, [availableOrders, addLinkSearch, data.center.orderNo, activeLinks, centerId])
 
   return (
     <div className="space-y-4">
@@ -591,7 +657,7 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
           <Input
             className="h-9 rounded-lg border-zinc-200 pl-8 text-sm"
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="注文名・注文番号で検索"
+            placeholder={relation.search.placeholder}
             value={search}
           />
         </div>
@@ -603,7 +669,7 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
           variant="outline"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          リセット
+          {relation.search.reset}
         </Button>
       </div>
 
@@ -629,8 +695,8 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
         <section className="ops-panel overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3">
             <div>
-              <p className="ops-kicker">Relation Map</p>
-              <h2 className="mt-0.5 text-sm font-semibold text-zinc-950">注文関係グラフ</h2>
+              <p className="ops-kicker">{relation.header.kicker}</p>
+              <h2 className="mt-0.5 text-sm font-semibold text-zinc-950">{relation.header.title}</h2>
             </div>
             <div className="flex items-center gap-2">
               {canWrite ? (
@@ -655,16 +721,25 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                 ))
               ) : (
                 <span className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-500">
-                  閲覧モード
+                  {relation.header.readOnly}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <div className="relative bg-white" style={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT }}>
-              <RelationPaths items={positionedItems} />
-              <CenterNode data={data} />
+          <div className="relative overflow-hidden" ref={containerRef} style={{ height: 560 }}>
+            <div
+              ref={canvasRef}
+              className="absolute left-0 top-0 bg-white"
+              style={{
+                transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`,
+                transformOrigin: "top left",
+                width: CANVAS_WIDTH,
+                height: CANVAS_HEIGHT,
+              }}
+            >
+              <RelationPaths items={positionedItems} relation={relation} />
+              <CenterNode data={data} relation={relation} />
 
               {groups.map(({ cfg, total, filteredItems, visibleItems, hiddenCount }) => {
                 const labelPosition = getGroupLabelPosition(cfg.key, Math.max(1, visibleItems.length))
@@ -695,7 +770,7 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                           width: NODE_WIDTH,
                         }}
                       >
-                        <EmptyGroup cfg={cfg} />
+                        <EmptyGroup cfg={cfg} relation={relation} />
                       </div>
                     ) : visibleItems.length > 0 ? (
                       visibleItems.map((item, index) => {
@@ -711,6 +786,7 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                               cfg={cfg}
                               isSelected={selectedItemKey === item.key}
                               item={item}
+                              relation={relation}
                               onSelect={() => setSelectedItemKey(selectedItemKey === item.key ? null : item.key)}
                             />
                           </div>
@@ -731,34 +807,91 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                           width: NODE_WIDTH,
                         }}
                       >
-                        さらに {hiddenCount} 件
+                        {relation.empty.moreItems(hiddenCount)}
                       </div>
                     ) : null}
                   </div>
                 )
               })}
             </div>
+
+            <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-zinc-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
+              <button
+                className="p-1 hover:bg-zinc-100 rounded"
+                onClick={() => setZoom((z) => Math.min(2, z + 0.15))}
+                type="button"
+              >
+                <ZoomIn className="h-4 w-4 text-zinc-600" />
+              </button>
+              <span className="min-w-[38px] text-center text-[11px] font-mono text-zinc-500">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                className="p-1 hover:bg-zinc-100 rounded"
+                onClick={() => setZoom((z) => Math.max(0.4, z - 0.15))}
+                type="button"
+              >
+                <ZoomOut className="h-4 w-4 text-zinc-600" />
+              </button>
+              <div className="mx-1 h-4 w-px bg-zinc-200" />
+              <button
+                className="p-1 hover:bg-zinc-100 rounded"
+                onClick={() => {
+                  setZoom(1)
+                  setPan({ x: 0, y: 0 })
+                }}
+                type="button"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-zinc-600" />
+              </button>
+            </div>
           </div>
 
           {canWrite && addingToType ? (
             <div className="flex flex-col gap-2 border-t border-zinc-100 bg-zinc-50 px-4 py-3 md:flex-row md:items-center">
               <span className="shrink-0 text-xs font-semibold text-zinc-600">
-                {GROUP_BY_KEY.get(addingToType)?.label}に追加
+                {relation.addLink.suffix(GROUP_BY_KEY.get(addingToType)?.label ?? "")}
               </span>
-              <Input
-                autoFocus
-                className="h-8 flex-1 rounded-lg border-zinc-200 bg-white text-xs"
-                onChange={(event) => setNewLinkOrderNo(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") handleAddLink()
-                  if (event.key === "Escape") {
-                    setAddingToType(null)
-                    setNewLinkOrderNo("")
-                  }
-                }}
-                placeholder="注文番号を入力（例: ORD-2024-010）"
-                value={newLinkOrderNo}
-              />
+              <div className="relative flex-1">
+                <Input
+                  autoFocus
+                  className="h-8 flex-1 rounded-lg border-zinc-200 bg-white text-xs"
+                  onChange={(event) => {
+                    setAddLinkSearch(event.target.value)
+                    setNewLinkOrderNo(event.target.value)
+                    setShowAddSuggestions(true)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") handleAddLink()
+                    if (event.key === "Escape") {
+                      setAddingToType(null)
+                      setNewLinkOrderNo("")
+                      setAddLinkSearch("")
+                    }
+                  }}
+                  placeholder={relation.addLink.placeholder}
+                  value={addLinkSearch}
+                />
+                {showAddSuggestions && addLinkSuggestions.length > 0 && (
+                  <div className="absolute top-full z-50 mt-1 w-full rounded-lg border border-zinc-200 bg-white shadow-lg">
+                    {addLinkSuggestions.map((order) => (
+                      <button
+                        key={order.id}
+                        className="w-full px-3 py-2 text-left hover:bg-zinc-50 border-b last:border-b-0 text-xs"
+                        onClick={() => {
+                          setNewLinkOrderNo(order.orderNo)
+                          setAddLinkSearch(order.orderNo)
+                          setShowAddSuggestions(false)
+                        }}
+                        type="button"
+                      >
+                        <span className="font-mono text-[11px] text-zinc-500">{order.orderNo}</span>
+                        <p className="truncate text-xs text-zinc-800">{order.title}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <Button
                 className="h-8 rounded-lg bg-indigo-600 px-3 text-xs text-white hover:bg-indigo-700"
                 disabled={!newLinkOrderNo.trim() || isPending}
@@ -766,13 +899,15 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                 size="sm"
                 type="button"
               >
-                追加
+                {relation.addLink.button}
               </Button>
               <button
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-white hover:text-zinc-600"
                 onClick={() => {
                   setAddingToType(null)
                   setNewLinkOrderNo("")
+                  setAddLinkSearch("")
+                  setShowAddSuggestions(false)
                 }}
                 type="button"
               >
@@ -801,7 +936,7 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
         <aside className="space-y-4 2xl:sticky 2xl:top-4 2xl:self-start">
           <section className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
-              <p className="ops-kicker">{selectedItem ? "選択中のノード" : "注文サマリー"}</p>
+              <p className="ops-kicker">{selectedItem ? relation.quickActions.selectedNode : relation.quickActions.orderSummary}</p>
               <div className="mt-2 flex items-start gap-3">
                 <div
                   className={cn(
@@ -823,21 +958,21 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
               <>
                 <DetailRows
                   rows={[
-                    { label: "関係タイプ", value: selectedConfig?.label },
-                    { label: "関係ソース", value: data.center.orderNo },
+                    { label: relation.quickActions.relationshipType, value: selectedConfig?.label },
+                    { label: relation.quickActions.source, value: data.center.orderNo },
                     {
-                      label: selectedItem.kind === "candidate" ? "信頼度" : "ステータス",
+                      label: selectedItem.kind === "candidate" ? relation.groupLabels.candidates : relation.quickActions.statusOrConfidence,
                       value:
                         selectedItem.kind === "candidate"
-                          ? CONFIDENCE_LABEL[selectedItem.candidate?.confidence ?? ""] ?? selectedItem.candidate?.confidence
-                          : REVIEW_STATUS_LABEL[selectedItem.status ?? ""] ?? selectedItem.status,
+                          ? relation.confidenceLevel[(selectedItem.candidate?.confidence ?? "") as keyof typeof relation.confidenceLevel] ?? selectedItem.candidate?.confidence
+                          : relation.reviewStatus[(selectedItem.status ?? "") as keyof typeof relation.reviewStatus] ?? selectedItem.status,
                     },
                   ]}
                 />
 
                 {selectedItem.candidate ? (
                   <div className="border-t border-zinc-100 px-4 py-3">
-                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">候補理由</p>
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{relation.quickActions.candidateReason}</p>
                     <p className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2 text-xs leading-5 text-zinc-600">
                       {selectedItem.candidate.reason}
                     </p>
@@ -845,32 +980,45 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                 ) : null}
 
                 <div className="border-t border-zinc-100 px-4 py-3">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">クイックアクション</p>
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{relation.quickActions.title}</p>
                   <div className="grid gap-1.5">
                     <Link
                       className="flex h-8 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-600 transition hover:bg-zinc-50"
                       href={`/orders/${selectedOrderNo}`}
                     >
                       <Layers className="h-3.5 w-3.5 text-zinc-400" />
-                      注文ワークベンチを開く
+                      {relation.quickActions.openWorkbench}
                     </Link>
                     <Link
                       className="flex h-8 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-600 transition hover:bg-zinc-50"
                       href={`/orders/${selectedOrderNo}/studio`}
                     >
                       <ImageIcon className="h-3.5 w-3.5 text-zinc-400" />
-                      アセットを確認
+                      {relation.quickActions.openStudio}
+                    </Link>
+                    <Link
+                      className="flex h-8 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-600 transition hover:bg-zinc-50"
+                      href={`/orders/${selectedOrderNo}/review`}
+                    >
+                      <ClipboardList className="h-3.5 w-3.5 text-zinc-400" />
+                      {relation.quickActions.openReview}
                     </Link>
 
                     {selectedItem.kind === "link" && selectedItem.link && selectedConfig?.canRemove ? (
                       <button
                         className="flex h-8 items-center gap-2 rounded-lg border border-rose-100 bg-rose-50 px-3 text-xs text-rose-600 transition hover:bg-rose-100 disabled:opacity-45"
                         disabled={isPending || !canWrite}
-                        onClick={() => handleRemoveLink(selectedItem.link!.id)}
+                        onClick={() =>
+                          setPendingRemoveLink({
+                            id: selectedItem.link!.id,
+                            orderNo: selectedItem.orderNo,
+                            title: selectedItem.title,
+                          })
+                        }
                         type="button"
                       >
                         <X className="h-3.5 w-3.5" />
-                        リンクを削除
+                        {relation.quickActions.removeLink}
                       </button>
                     ) : null}
 
@@ -885,7 +1033,7 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                           variant="outline"
                         >
                           <Check className="h-3 w-3" />
-                          採用
+                          {relation.quickActions.accept}
                         </Button>
                         <Button
                           className="h-8 rounded-lg border-rose-100 bg-rose-50 px-2 text-[11px] text-rose-600 shadow-none hover:bg-rose-100 disabled:opacity-45"
@@ -895,7 +1043,7 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                           type="button"
                           variant="outline"
                         >
-                          拒否
+                          {relation.quickActions.reject}
                         </Button>
                         <Button
                           className="h-8 rounded-lg border-zinc-200 bg-white px-2 text-[11px] text-zinc-500 shadow-none hover:bg-zinc-50 disabled:opacity-45"
@@ -905,7 +1053,7 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
                           type="button"
                           variant="outline"
                         >
-                          無視
+                          {relation.quickActions.dismiss}
                         </Button>
                       </div>
                     ) : null}
@@ -916,14 +1064,17 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
               <>
                 <DetailRows
                   rows={[
-                    { label: "注文番号", value: data.center.orderNo },
-                    { label: "ステータス", value: REVIEW_STATUS_LABEL[data.center.status] ?? data.center.status },
-                    { label: "総リンク数", value: activeLinks.length },
-                    { label: "候補", value: candidates.length },
+                    { label: relation.quickActions.relationshipType, value: data.center.orderNo },
+                    {
+                      label: relation.quickActions.statusOrConfidence,
+                      value: relation.reviewStatus[data.center.status as keyof typeof relation.reviewStatus] ?? data.center.status,
+                    },
+                    { label: relation.summary.relations, value: activeLinks.length },
+                    { label: relation.summary.candidates, value: candidates.length },
                   ]}
                 />
                 <div className="border-t border-zinc-100 px-4 py-3">
-                  <p className="text-xs leading-5 text-zinc-500">ノードを選択すると詳細と操作がここに表示されます。</p>
+                  <p className="text-xs leading-5 text-zinc-500">{relation.quickActions.emptyHelp}</p>
                 </div>
               </>
             )}
@@ -931,13 +1082,13 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
 
           <section className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
-              <p className="ops-kicker">ナビゲーション</p>
+              <p className="ops-kicker">{relation.navigation.title}</p>
             </div>
             <div className="grid gap-1.5 p-3">
               {[
-                { label: "レビュー対象を見る", href: `/orders/${data.center.orderNo}/review`, icon: GitBranch },
-                { label: "アセットを確認", href: `/orders/${data.center.orderNo}/studio`, icon: ImageIcon },
-                { label: "アクティビティログ", href: `/orders/${data.center.orderNo}/activity`, icon: ClipboardList },
+                { label: relation.navigation.gotoReview, href: `/orders/${data.center.orderNo}/review`, icon: GitBranch },
+                { label: relation.navigation.gotoStudio, href: `/orders/${data.center.orderNo}/studio`, icon: ImageIcon },
+                { label: relation.navigation.gotoActivity, href: `/orders/${data.center.orderNo}/activity`, icon: ClipboardList },
               ].map(({ label, href, icon: Icon }) => (
                 <Link
                   className="flex h-8 items-center justify-between rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-600 transition hover:bg-zinc-50"
@@ -955,6 +1106,18 @@ export function RelationMapClient({ data, userRole }: RelationMapClientProps) {
           </section>
         </aside>
       </div>
+
+      <RemoveLinkDialog
+        open={!!pendingRemoveLink}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemoveLink(null)
+        }}
+        onConfirm={() => {
+          if (pendingRemoveLink) handleRemoveLink(pendingRemoveLink.id)
+          setPendingRemoveLink(null)
+        }}
+        linkInfo={pendingRemoveLink}
+      />
     </div>
   )
 }

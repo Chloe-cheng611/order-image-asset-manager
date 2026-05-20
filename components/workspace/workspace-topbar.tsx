@@ -1,19 +1,13 @@
+"use client"
+
 import Link from "next/link"
 import { ChevronRight, Package } from "lucide-react"
 
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { SignOutButton } from "@/components/auth/sign-out-button"
 import { NotificationBell } from "@/components/workspace/notification-bell"
+import { useLocale } from "@/components/providers/locale-provider"
 import type { WorkspaceNavKey } from "@/components/workspace/workspace-rail"
-
-const sectionLabels: Record<WorkspaceNavKey, string> = {
-  orders: "Order List",
-  workbench: "Order Workbench",
-  studio: "Asset Studio",
-  review: "Review Queue",
-  relations: "Relation Map",
-  activity: "Activity Log",
-}
 
 interface WorkspaceTopbarProps {
   active: WorkspaceNavKey
@@ -30,12 +24,15 @@ export function WorkspaceTopbar({
   currentOrderNo,
   userEmail,
 }: WorkspaceTopbarProps) {
+  const { messages } = useLocale()
+  const topbar = messages.workspace.topbar
+
   return (
     <header className="rounded-xl border border-zinc-200 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-4 py-2.5">
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[12px] text-zinc-500">
           <Link className="ops-focus-ring rounded-md px-1.5 py-1 font-medium text-zinc-700 hover:bg-zinc-50" href="/orders">
-            Orders
+            {topbar.breadcrumbOrders}
           </Link>
           {currentOrderNo ? (
             <>
@@ -50,7 +47,7 @@ export function WorkspaceTopbar({
             </>
           ) : null}
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-300" />
-          <span className="truncate rounded-md px-1.5 py-1 font-medium text-indigo-700">{sectionLabels[active]}</span>
+          <span className="truncate rounded-md px-1.5 py-1 font-medium text-indigo-700">{topbar.sections[active]}</span>
         </nav>
 
         <div className="flex items-center gap-2">
