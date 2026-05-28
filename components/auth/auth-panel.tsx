@@ -143,6 +143,59 @@ export function AuthPanel() {
             </Alert>
           ) : null}
 
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="absolute -inset-0.5 -z-10 animate-pulse rounded-2xl bg-gradient-to-br from-indigo-400/35 to-violet-400/35 opacity-60 blur-md"
+            />
+
+            <div className="relative rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-5 shadow-sm">
+              <span className="absolute -top-2.5 right-4 inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-indigo-600 shadow-sm">
+                <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-indigo-400 opacity-75" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                </span>
+                {messages.auth.panel.demoBadge}
+              </span>
+
+              <div className="space-y-1 pr-20">
+                <p className="text-sm font-semibold text-slate-950">{messages.auth.panel.demoTitle}</p>
+                <p className="text-xs leading-relaxed text-slate-600">
+                  {messages.auth.panel.demoDescription}
+                </p>
+              </div>
+
+              <Button
+                className="group relative mt-5 h-14 w-full overflow-hidden rounded-xl bg-indigo-600 text-white shadow-lg transition-all hover:-translate-y-0.5 hover:bg-indigo-700 hover:shadow-xl hover:shadow-indigo-900/20"
+                disabled={isDemoPending}
+                onClick={handleDemoLogin}
+                type="button"
+              >
+                <div className="absolute inset-0 flex h-full w-full justify-center [transform:skew(-12deg)_translateX(-150%)] group-hover:duration-1000 group-hover:[transform:skew(-12deg)_translateX(150%)]">
+                  <div className="relative h-full w-8 bg-white/20" />
+                </div>
+                <span className="relative flex items-center gap-2">
+                  {isDemoPending ? (
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white/80" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4" />
+                  )}
+                  {messages.auth.panel.demoButton}
+                  <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </span>
+              </Button>
+            </div>
+          </div>
+
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-100"></div>
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-white/70 px-4 tracking-widest text-slate-400 backdrop-blur-md">{messages.auth.panel.or}</span>
+            </div>
+          </div>
+
           <form className="space-y-4" onSubmit={handleSendMagicLink}>
             <div className="space-y-2">
               <Label className="ops-kicker ml-1 text-[0.65rem] text-slate-400" htmlFor="email">
@@ -179,15 +232,6 @@ export function AuthPanel() {
             </Button>
           </form>
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-100"></div>
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-white/70 px-4 tracking-widest text-slate-400 backdrop-blur-md">{messages.auth.panel.or}</span>
-            </div>
-          </div>
-
           <div className="rounded-2xl border border-slate-100 bg-slate-50/50 p-6 backdrop-blur-sm transition-all hover:bg-slate-50">
             <div className="space-y-1">
               <p className="text-sm font-semibold text-slate-950">{messages.auth.panel.fallbackTitle}</p>
@@ -222,24 +266,6 @@ export function AuthPanel() {
                 {messages.auth.panel.verifyCode}
               </Button>
             </form>
-          </div>
-
-          <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5">
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-slate-950">{messages.auth.panel.demoTitle}</p>
-              <p className="text-xs leading-relaxed text-slate-600">
-                {messages.auth.panel.demoDescription}
-              </p>
-            </div>
-            <Button
-              className="mt-4 h-11 w-full rounded-xl bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
-              disabled={isDemoPending}
-              onClick={handleDemoLogin}
-              type="button"
-            >
-              {isDemoPending ? <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white/80" /> : <ShieldCheck className="h-4 w-4" />}
-              {messages.auth.panel.demoButton}
-            </Button>
           </div>
         </div>
       </section>

@@ -11,27 +11,33 @@ interface LanguageSwitcherProps {
 }
 
 export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
-  const { locale, setLocale } = useLocale()
+  const { locale, setLocale, messages } = useLocale()
 
-  const options: { value: Locale; label: string }[] = [
-    { value: "en", label: "EN" },
-    { value: "ja", label: "JP" },
+  const options: { value: Locale; label: string; fullLabel: string }[] = [
+    { value: "en", label: "EN", fullLabel: messages.languageSwitcher.en },
+    { value: "ja", label: "JP", fullLabel: messages.languageSwitcher.ja },
   ]
 
   return (
-    <div className={cn("flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5", className)}>
-      <Globe className="ml-2 h-3.5 w-3.5 text-zinc-400" />
+    <div
+      aria-label={messages.languageSwitcher.label}
+      className={cn("flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5", className)}
+      role="group"
+    >
+      <Globe aria-hidden="true" className="ml-2 h-3.5 w-3.5 text-zinc-400" />
       {options.map((option) => {
         const isActive = option.value === locale
         return (
           <button
-            key={option.value}
+            aria-label={option.fullLabel}
+            aria-pressed={isActive}
             className={cn(
               "ops-focus-ring rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors",
               isActive
                 ? "bg-white text-zinc-900 shadow-sm"
                 : "text-zinc-500 hover:text-zinc-700",
             )}
+            key={option.value}
             onClick={() => setLocale(option.value)}
             type="button"
           >

@@ -59,11 +59,18 @@ function makeHref(
 }
 
 function statusBadgeClass(order: OrderListRow) {
-  if (order.reviewStatus === "blocked") return "bg-rose-50 text-rose-700 border-rose-100"
-  if (order.reviewStatus === "reviewed") return "bg-emerald-50 text-emerald-700 border-emerald-100"
-  if (order.reviewStatus === "in_review") return "bg-indigo-50 text-indigo-700 border-indigo-100"
-  if (order.reviewStatus === "new") return "bg-zinc-100 text-zinc-600 border-zinc-200"
-  return "bg-zinc-100 text-zinc-500 border-zinc-200"
+  if (order.reviewStatus === "blocked") return "border-rose-200/70 bg-rose-50 text-rose-700"
+  if (order.reviewStatus === "reviewed") return "border-emerald-200/70 bg-emerald-50 text-emerald-700"
+  if (order.reviewStatus === "in_review") return "border-[rgba(79,70,229,0.18)] bg-[rgba(79,70,229,0.06)] text-[var(--accent-strong)]"
+  if (order.reviewStatus === "new") return "border-[var(--hairline-strong)] bg-[var(--secondary)] text-[var(--ink-3)]"
+  return "border-[var(--hairline-strong)] bg-[var(--secondary)] text-[var(--ink-4)]"
+}
+
+function statusDotClass(order: OrderListRow) {
+  if (order.reviewStatus === "blocked") return "bg-rose-500"
+  if (order.reviewStatus === "reviewed") return "bg-emerald-500"
+  if (order.reviewStatus === "in_review") return "bg-[var(--accent)]"
+  return "bg-[var(--ink-5)]"
 }
 
 function hasAlerts(order: OrderListRow) {
@@ -108,7 +115,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       label: ordersList.kpi.pendingReview,
       value: data.kpis.pendingReview,
       icon: Clock3,
-      iconClass: "text-amber-400",
+      iconClass: "text-amber-500",
       href: makeHref(params, { reviewStatus: "new", page: 1 }),
       active: reviewStatus === "new",
     },
@@ -116,7 +123,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       label: ordersList.kpi.inReview,
       value: data.kpis.inReview,
       icon: ListChecks,
-      iconClass: "text-indigo-400",
+      iconClass: "text-[var(--accent)]",
       href: makeHref(params, { reviewStatus: "in_review", page: 1 }),
       active: reviewStatus === "in_review",
     },
@@ -124,7 +131,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       label: ordersList.kpi.blocked,
       value: data.kpis.blocked,
       icon: AlertTriangle,
-      iconClass: "text-rose-400",
+      iconClass: "text-rose-500",
       href: makeHref(params, { reviewStatus: "blocked", page: 1 }),
       active: reviewStatus === "blocked",
     },
@@ -132,7 +139,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       label: ordersList.kpi.withAlerts,
       value: data.kpis.withAlerts,
       icon: AlertTriangle,
-      iconClass: "text-orange-400",
+      iconClass: "text-orange-500",
       href: makeHref(params, { page: 1 }),
       active: false,
     },
@@ -140,7 +147,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       label: ordersList.kpi.completedThisMonth,
       value: data.kpis.completedThisMonth,
       icon: CheckCircle2,
-      iconClass: "text-emerald-400",
+      iconClass: "text-emerald-500",
       href: makeHref(params, { reviewStatus: "reviewed", page: 1 }),
       active: reviewStatus === "reviewed",
     },
@@ -148,7 +155,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       label: ordersList.kpi.total,
       value: data.kpis.total,
       icon: ListChecks,
-      iconClass: "text-zinc-400",
+      iconClass: "text-[var(--ink-4)]",
       href: makeHref(params, { reviewStatus: "all", assetStatus: "all", page: 1 }),
       active: reviewStatus === "all" && assetStatus === "all",
     },
@@ -188,16 +195,16 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
           <Link
             key={label}
             className={cn(
-              "ops-panel ops-focus-ring block p-4 transition hover:shadow-md",
-              active && "ring-2 ring-indigo-500",
+              "ops-panel ops-focus-ring ops-card-lift block px-4 py-3.5",
+              active && "border-[rgba(79,70,229,0.35)] shadow-[0_0_0_3px_rgba(79,70,229,0.08)]",
             )}
             href={href}
           >
             <div className="flex items-center justify-between gap-3">
               <p className="ops-kicker">{label}</p>
-              <Icon className={cn("h-4 w-4", iconClass)} />
+              <Icon className={cn("h-3.5 w-3.5", iconClass)} strokeWidth={2} />
             </div>
-            <p className="mt-3 text-3xl font-semibold tracking-tight text-zinc-950">{value}</p>
+            <p className="mt-2.5 text-[1.65rem] font-semibold leading-none tracking-tight text-[var(--ink-1)]">{value}</p>
           </Link>
         ))}
       </section>
@@ -205,19 +212,19 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       {/* Table Panel */}
       <section className="ops-panel overflow-hidden">
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--soft-divider)] px-4 py-3">
           <form action="/orders" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <div className="relative min-w-64 flex-1 sm:max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-5)]" />
               <Input
-                className="ops-input ops-focus-ring h-9 rounded-lg pl-9 text-sm"
+                className="ops-input ops-focus-ring h-9 rounded-md pl-9 text-sm placeholder:text-[var(--ink-5)]"
                 defaultValue={query}
                 name="q"
                 placeholder={ordersList.searchPlaceholder}
               />
             </div>
             <select
-              className="ops-input ops-focus-ring h-9 rounded-lg px-3 text-sm"
+              className="ops-input ops-focus-ring h-9 rounded-md border px-3 text-sm text-[var(--ink-2)]"
               defaultValue={lifecycleStatus}
               name="status"
             >
@@ -229,7 +236,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
             <input name="reviewStatus" type="hidden" value={reviewStatus} />
             <input name="assetStatus" type="hidden" value={assetStatus} />
             <Button
-              className="ops-focus-ring h-9 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+              className="ops-focus-ring h-9 rounded-md bg-[var(--ink-1)] px-3.5 text-[13px] text-white shadow-none hover:bg-black"
               type="submit"
             >
               <Search className="h-4 w-4" />
@@ -248,42 +255,42 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
         </div>
 
         {/* Status tabs */}
-        <div className="flex flex-wrap items-center gap-1 border-b border-zinc-100 px-4 py-2">
+        <div className="flex flex-wrap items-center gap-1 border-b border-[var(--soft-divider)] px-4 py-2">
           {statusTabs.map(({ key, label, count }) => (
             <Link
               key={key}
               className={cn(
-                "ops-focus-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition",
+                "ops-focus-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition",
                 reviewStatus === key
-                  ? "bg-indigo-600 text-white"
-                  : "bg-zinc-50 text-zinc-600 hover:bg-zinc-100",
+                  ? "bg-[var(--ink-1)] text-white"
+                  : "text-[var(--ink-3)] hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]",
               )}
               href={makeHref(params, { reviewStatus: key, page: 1 })}
             >
               {label}
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                  reviewStatus === key ? "bg-white/20 text-white" : "bg-zinc-200 text-zinc-500",
+                  "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                  reviewStatus === key ? "bg-white/15 text-white" : "bg-[var(--secondary)] text-[var(--ink-4)]",
                 )}
               >
                 {count}
               </span>
             </Link>
           ))}
-          <div className="mx-2 h-4 w-px bg-zinc-200" />
+          <div className="mx-2 h-4 w-px bg-[var(--hairline)]" />
           {(["all", "missing", "partial", "ready"] as const).map((status) => (
             <Link
               key={status}
               className={cn(
-                "ops-focus-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition",
+                "ops-focus-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition",
                 assetStatus === status
-                  ? "bg-zinc-800 text-white"
-                  : "bg-zinc-50 text-zinc-500 hover:bg-zinc-100",
+                  ? "bg-[var(--accent-soft)] text-[var(--accent-strong)] shadow-[inset_0_0_0_1px_rgba(79,70,229,0.2)]"
+                  : "text-[var(--ink-4)] hover:bg-[var(--secondary)] hover:text-[var(--ink-2)]",
               )}
               href={makeHref(params, { assetStatus: status, page: 1 })}
             >
-              <span className="text-zinc-400">{ordersList.assetStatusFilter.prefix}</span>
+              <span className="text-[var(--ink-5)]">{ordersList.assetStatusFilter.prefix}</span>
               {assetStatusLabel(status)}
             </Link>
           ))}
@@ -292,40 +299,40 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
         {/* Table */}
         <Table>
           <TableHeader>
-            <TableRow className="bg-zinc-50/80">
+            <TableRow className="border-b border-[var(--soft-divider)] bg-[var(--secondary)]/60 hover:bg-[var(--secondary)]/60">
               <TableHead className="w-8 px-4" />
-              <TableHead className="px-2">{ordersList.columns.orderNo}</TableHead>
-              <TableHead>{ordersList.columns.title}</TableHead>
-              <TableHead>{ordersList.columns.status}</TableHead>
-              <TableHead>{ordersList.columns.assets}</TableHead>
-              <TableHead>{ordersList.columns.review}</TableHead>
-              <TableHead>{ordersList.columns.relations}</TableHead>
-              <TableHead>{ordersList.columns.updated}</TableHead>
-              <TableHead>{ordersList.columns.assignee}</TableHead>
-              <TableHead className="pr-4 text-right">{ordersList.columns.actions}</TableHead>
+              <TableHead className="px-2 text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.orderNo}</TableHead>
+              <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.title}</TableHead>
+              <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.status}</TableHead>
+              <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.assets}</TableHead>
+              <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.review}</TableHead>
+              <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.relations}</TableHead>
+              <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.updated}</TableHead>
+              <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.assignee}</TableHead>
+              <TableHead className="pr-4 text-right text-[11px] font-medium uppercase tracking-wider text-[var(--ink-5)]">{ordersList.columns.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.orders.map((order) => (
-              <TableRow key={order.id} className="group">
+              <TableRow key={order.id} className="group border-b border-[var(--soft-divider)] transition-colors hover:bg-[var(--secondary)]/50">
                 {/* Alert indicator */}
                 <TableCell className="w-8 px-4">
                   {hasAlerts(order) ? (
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="has alerts" />
                   ) : null}
                 </TableCell>
 
                 {/* Order No */}
                 <TableCell className="px-2">
                   <Link
-                    className="ops-focus-ring inline-block rounded-md p-1 hover:bg-zinc-50"
+                    className="ops-focus-ring inline-block rounded-md p-1"
                     href={`/orders/${order.orderNo}`}
                   >
-                    <span className="block font-mono text-xs font-semibold text-indigo-700">
+                    <span className="block font-mono text-[12px] font-medium text-[var(--ink-1)] group-hover:text-[var(--accent)]">
                       {order.orderNo}
                     </span>
                     {order.createdDate ? (
-                      <span className="mt-0.5 block text-[11px] text-zinc-400">{order.createdDate}</span>
+                      <span className="mt-0.5 block text-[11px] text-[var(--ink-5)]">{order.createdDate}</span>
                     ) : null}
                   </Link>
                 </TableCell>
@@ -333,15 +340,15 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 {/* Title */}
                 <TableCell>
                   <div className="max-w-xs">
-                    <span className="block truncate text-sm font-medium text-zinc-900">{order.title}</span>
+                    <span className="block truncate text-[13px] font-medium text-[var(--ink-1)]">{order.title}</span>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {order.brand ? (
-                        <span className="inline-block rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500">
+                        <span className="inline-block rounded border border-[var(--hairline)] bg-white px-1.5 py-0.5 text-[10px] text-[var(--ink-4)]">
                           {order.brand}
                         </span>
                       ) : null}
                       {order.category ? (
-                        <span className="inline-block rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500">
+                        <span className="inline-block rounded border border-[var(--hairline)] bg-white px-1.5 py-0.5 text-[10px] text-[var(--ink-4)]">
                           {order.category}
                         </span>
                       ) : null}
@@ -353,28 +360,29 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 <TableCell>
                   <Badge
                     className={cn(
-                      "rounded-full border px-2.5 py-1 text-[11px] font-medium capitalize",
+                      "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize",
                       statusBadgeClass(order),
                     )}
                   >
+                    <span aria-hidden="true" className={cn("inline-block h-1.5 w-1.5 rounded-full", statusDotClass(order))} />
                     {ordersList.reviewStatusLabel[(order.reviewStatus ?? "new") as keyof typeof ordersList.reviewStatusLabel] ?? order.reviewStatus}
                   </Badge>
                 </TableCell>
 
                 {/* Assets */}
                 <TableCell>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium text-zinc-700">{order.totalAssets}</span>
-                    <span className="text-xs text-zinc-400">{ordersList.cell.approved(order.approvedAssets)}</span>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums">
+                    <span className="font-medium text-[var(--ink-2)]">{order.totalAssets}</span>
+                    <span className="text-xs text-[var(--ink-5)]">{ordersList.cell.approved(order.approvedAssets)}</span>
                     {!order.hasHeroImage && order.totalAssets > 0 ? (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-600">
-                        <AlertTriangle className="h-3 w-3" />
+                      <span className="inline-flex items-center gap-1 text-[10.5px] text-amber-700">
+                        <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
                         {ordersList.cell.heroMissing}
                       </span>
                     ) : null}
                     {order.rejectedAssets > 0 ? (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] text-rose-600">
-                        <AlertTriangle className="h-3 w-3" />
+                      <span className="inline-flex items-center gap-1 text-[10.5px] text-rose-600">
+                        <span className="inline-block h-1.5 w-1.5 rounded-full bg-rose-500" />
                         {ordersList.cell.rejected(order.rejectedAssets)}
                       </span>
                     ) : null}
@@ -383,80 +391,80 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
 
                 {/* Review */}
                 <TableCell>
-                  <div className="flex items-center gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 text-xs tabular-nums">
                     {order.pendingAssets > 0 ? (
-                      <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-500">
+                      <span className="rounded border border-[var(--hairline)] bg-white px-1.5 py-0.5 text-[var(--ink-4)]">
                         {ordersList.cell.pendingTag(order.pendingAssets)}
                       </span>
                     ) : null}
                     {order.needsUpdateAssets > 0 ? (
-                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">
+                      <span className="rounded border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-amber-700">
                         {ordersList.cell.needsUpdateTag(order.needsUpdateAssets)}
                       </span>
                     ) : null}
                     {order.pendingAssets === 0 && order.needsUpdateAssets === 0 ? (
-                      <span className="text-zinc-300">—</span>
+                      <span className="text-[var(--ink-5)]">—</span>
                     ) : null}
                   </div>
                 </TableCell>
 
                 {/* Relations */}
-                <TableCell className="text-xs text-zinc-500">
+                <TableCell className="text-xs text-[var(--ink-4)] tabular-nums">
                   <span>{ordersList.cell.linksSuffix(order.totalLinks)}</span>
                   {order.pendingCandidates > 0 ? (
-                    <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-600">
+                    <span className="ml-1.5 rounded border border-[rgba(79,70,229,0.18)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[var(--accent-strong)]">
                       {ordersList.cell.candidatesTag(order.pendingCandidates)}
                     </span>
                   ) : null}
                 </TableCell>
 
                 {/* Updated */}
-                <TableCell className="text-xs text-zinc-400">{order.updatedDate}</TableCell>
+                <TableCell className="text-xs text-[var(--ink-4)] tabular-nums">{order.updatedDate}</TableCell>
 
                 {/* Assignee */}
                 <TableCell>
                   {order.assignee ? (
                     <div
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--secondary)] text-[10.5px] font-semibold text-[var(--ink-2)]"
                       title={`${order.assignee.displayName} · ${order.assignee.role}`}
                     >
                       {order.assignee.displayName.slice(0, 1).toUpperCase() || <User className="h-3.5 w-3.5" />}
                     </div>
                   ) : (
-                    <span className="text-xs text-zinc-300">—</span>
+                    <span className="text-xs text-[var(--ink-5)]">—</span>
                   )}
                 </TableCell>
 
                 {/* Actions */}
                 <TableCell className="pr-4 text-right">
-                  <div className="inline-flex gap-1">
+                  <div className="inline-flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                     <Link
-                      className="ops-focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-700"
+                      className="ops-focus-ring inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-4)] transition hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                       href={`/orders/${order.orderNo}`}
                       title={ordersList.actionTitles.workbench}
                     >
-                      <Layers className="h-3.5 w-3.5" />
+                      <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </Link>
                     <Link
-                      className="ops-focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-700"
+                      className="ops-focus-ring inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-4)] transition hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                       href={`/orders/${order.orderNo}/studio`}
                       title={ordersList.actionTitles.studio}
                     >
-                      <ImageIcon className="h-3.5 w-3.5" />
+                      <ImageIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </Link>
                     <Link
-                      className="ops-focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-700"
+                      className="ops-focus-ring inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-4)] transition hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                       href={`/orders/${order.orderNo}/review`}
                       title={ordersList.actionTitles.review}
                     >
-                      <ClipboardCheck className="h-3.5 w-3.5" />
+                      <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </Link>
                     <Link
-                      className="ops-focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-700"
+                      className="ops-focus-ring inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-4)] transition hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                       href={`/orders/${order.orderNo}/relations`}
                       title={ordersList.actionTitles.relations}
                     >
-                      <GitBranch className="h-3.5 w-3.5" />
+                      <GitBranch className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </Link>
                   </div>
                 </TableCell>
@@ -465,7 +473,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
 
             {data.orders.length === 0 ? (
               <TableRow>
-                <TableCell className="px-4 py-12 text-center text-sm text-zinc-400" colSpan={10}>
+                <TableCell className="px-4 py-12 text-center text-sm text-[var(--ink-5)]" colSpan={10}>
                   {ordersList.noResultsCell}
                 </TableCell>
               </TableRow>
@@ -474,12 +482,12 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
         </Table>
 
         {/* Pagination */}
-        <div className="flex items-center justify-between border-t border-zinc-100 px-4 py-3 text-xs text-zinc-500">
-          <span>{ordersList.pagination.info(data.page, totalPages, data.total)}</span>
-          <div className="flex gap-2">
+        <div className="flex items-center justify-between border-t border-[var(--soft-divider)] px-4 py-3 text-xs text-[var(--ink-4)]">
+          <span className="tabular-nums">{ordersList.pagination.info(data.page, totalPages, data.total)}</span>
+          <div className="flex gap-1.5">
             <Button
               asChild={data.page > 1}
-              className="ops-focus-ring h-8 rounded-lg border-zinc-200 bg-white px-3 text-zinc-600 shadow-none hover:bg-zinc-50 disabled:opacity-40"
+              className="ops-focus-ring h-8 rounded-md border-[var(--hairline-strong)] bg-white px-3 text-[var(--ink-3)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)] disabled:opacity-40"
               disabled={data.page <= 1}
               size="sm"
               variant="outline"
@@ -492,7 +500,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
             </Button>
             <Button
               asChild={data.page < totalPages}
-              className="ops-focus-ring h-8 rounded-lg border-zinc-200 bg-white px-3 text-zinc-600 shadow-none hover:bg-zinc-50 disabled:opacity-40"
+              className="ops-focus-ring h-8 rounded-md border-[var(--hairline-strong)] bg-white px-3 text-[var(--ink-3)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)] disabled:opacity-40"
               disabled={data.page >= totalPages}
               size="sm"
               variant="outline"

@@ -32,32 +32,47 @@ export function WorkspaceRail({ active, currentOrderNo }: WorkspaceRailProps) {
   ]
 
   return (
-    <aside className="hidden lg:block">
-      <div className="ops-nav sticky top-4 flex h-[calc(100vh-2rem)] flex-col items-center justify-between px-3 py-4">
-        <div className="flex flex-col items-center gap-4">
+    <aside aria-label={rail.orders} className="hidden lg:block">
+      <div className="ops-nav sticky top-4 flex h-[calc(100vh-2rem)] flex-col items-center justify-between px-2.5 py-4">
+        <div className="flex flex-col items-center gap-5">
           <Link
             aria-label={rail.orders}
-            className="ops-focus-ring flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 text-sm font-semibold tracking-[0.2em] text-white"
+            className="ops-focus-ring relative flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--ink-1)] text-[11px] font-semibold tracking-[0.18em] text-white transition hover:opacity-90"
             href="/orders"
           >
             OA
           </Link>
-          <nav className="flex flex-col gap-2">
+          <span aria-hidden="true" className="h-px w-7 bg-[var(--hairline)]" />
+          <nav aria-label="Workspace" className="flex flex-col gap-1">
             {items.map(({ key, label, href, icon: Icon }) => {
               const isActive = active === key
               const className = cn(
                 "ops-nav-button ops-focus-ring",
                 isActive && "ops-nav-button-active",
-                !href && "pointer-events-none opacity-35",
+                !href && "pointer-events-none opacity-30",
               )
 
               return href ? (
-                <Link key={key} className={className} href={href} title={label}>
-                  <Icon className="h-5 w-5" />
+                <Link
+                  aria-current={isActive ? "page" : undefined}
+                  aria-label={label}
+                  className={className}
+                  href={href}
+                  key={key}
+                  title={label}
+                >
+                  <Icon aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={1.75} />
                 </Link>
               ) : (
-                <span key={key} className={className} title={label}>
-                  <Icon className="h-5 w-5" />
+                <span
+                  aria-disabled="true"
+                  aria-label={label}
+                  className={className}
+                  key={key}
+                  role="link"
+                  title={label}
+                >
+                  <Icon aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={1.75} />
                 </span>
               )
             })}

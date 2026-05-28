@@ -28,33 +28,39 @@ export function WorkspaceTopbar({
   const topbar = messages.workspace.topbar
 
   return (
-    <header className="rounded-xl border border-zinc-200 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-4 py-2.5">
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[12px] text-zinc-500">
-          <Link className="ops-focus-ring rounded-md px-1.5 py-1 font-medium text-zinc-700 hover:bg-zinc-50" href="/orders">
+    <header className="rounded-xl border border-[var(--hairline)] bg-white shadow-[0_1px_2px_rgba(15,17,22,0.03)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--soft-divider)] px-5 py-2.5">
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-[12px] text-[var(--ink-4)]">
+          <Link
+            className="ops-focus-ring rounded-md px-1.5 py-1 transition hover:text-[var(--ink-1)]"
+            href="/orders"
+          >
             {topbar.breadcrumbOrders}
           </Link>
           {currentOrderNo ? (
             <>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-300" />
+              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--ink-5)]" />
               <Link
-                className="ops-focus-ring inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 font-mono text-[11px] text-zinc-600 hover:bg-zinc-50"
+                className="ops-focus-ring inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 font-mono text-[11px] text-[var(--ink-3)] transition hover:text-[var(--ink-1)]"
                 href={`/orders/${currentOrderNo}`}
               >
-                <Package className="h-3.5 w-3.5 shrink-0" />
+                <Package aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{currentOrderNo}</span>
               </Link>
             </>
           ) : null}
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-300" />
-          <span className="truncate rounded-md px-1.5 py-1 font-medium text-indigo-700">{topbar.sections[active]}</span>
+          <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--ink-5)]" />
+          <span aria-current="page" className="inline-flex items-center gap-1.5 truncate rounded-md px-1.5 py-1 font-medium text-[var(--ink-1)]">
+            <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+            {topbar.sections[active]}
+          </span>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <NotificationBell />
           <LanguageSwitcher className="hidden sm:flex" />
           <SignOutButton
-            buttonClassName="ops-focus-ring h-8 rounded-lg border-zinc-200 bg-zinc-50 px-3 text-[12.5px] text-zinc-600 shadow-none hover:bg-zinc-100"
+            buttonClassName="ops-focus-ring h-8 rounded-md border-[var(--hairline-strong)] bg-white px-3 text-[12.5px] text-[var(--ink-3)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
             email={userEmail ?? null}
             showEmail={false}
             variant="outline"
@@ -62,9 +68,13 @@ export function WorkspaceTopbar({
         </div>
       </div>
 
-      <div className="px-4 py-4">
-        <h1 className="text-xl font-semibold tracking-tight text-zinc-950">{title}</h1>
-        {description ? <p className="mt-1 max-w-3xl text-sm leading-6 text-zinc-500">{description}</p> : null}
+      <div className="px-5 pb-5 pt-4">
+        <h1 className="ops-heading-display text-[1.75rem] leading-tight text-[var(--ink-1)] sm:text-[2rem]">
+          {title}
+        </h1>
+        {description ? (
+          <p className="mt-2 max-w-3xl text-[13.5px] leading-6 text-[var(--ink-4)]">{description}</p>
+        ) : null}
       </div>
     </header>
   )

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   GitBranch,
   ImageIcon,
+  Info,
   Layers,
   Link2,
   Maximize2,
@@ -349,39 +350,60 @@ function RelationNodeCard({
   onSelect: () => void
 }) {
   const Icon = cfg.icon
+  const detailsLabel = relation.quickActions.showDetails
 
   return (
-    <button
-      className={cn(
-        "group flex h-[66px] w-full items-center gap-2.5 rounded-lg border bg-white px-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md",
-        cfg.borderCls,
-        isSelected && cfg.selectedCls,
-      )}
-      onClick={onSelect}
-      type="button"
-    >
-      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", cfg.bgCls, cfg.textCls)}>
-        <Icon className="h-4 w-4" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-mono text-[11px] font-semibold text-zinc-500">{item.orderNo}</span>
-        <span className="mt-0.5 block truncate text-xs font-semibold text-zinc-900">{item.title}</span>
-        <span className="mt-1 flex items-center gap-1.5">
-          {item.kind === "candidate" && item.candidate ? (
-            <span
-              className={cn(
-                "inline-flex h-5 items-center rounded-full px-2 text-[10px] font-semibold",
-                CONFIDENCE_CLS[item.candidate.confidence] ?? "bg-zinc-100 text-zinc-600",
-              )}
-            >
-              {relation.candidatePrefix} {relation.confidenceLevel[item.candidate.confidence as keyof typeof relation.confidenceLevel] ?? item.candidate.confidence}
-            </span>
-          ) : (
-            statusBadge(item.status, relation)
-          )}
+    <div className="relative">
+      <Link
+        aria-label={`${item.orderNo} — ${relation.quickActions.openWorkbench}`}
+        className={cn(
+          "group flex h-[66px] w-full items-center gap-2.5 rounded-lg border bg-white px-3 pr-9 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md",
+          cfg.borderCls,
+          isSelected && cfg.selectedCls,
+        )}
+        href={`/orders/${item.orderNo}`}
+      >
+        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", cfg.bgCls, cfg.textCls)}>
+          <Icon className="h-4 w-4" />
         </span>
-      </span>
-    </button>
+        <span className="min-w-0 flex-1">
+          <span className="block font-mono text-[11px] font-semibold text-zinc-500">{item.orderNo}</span>
+          <span className="mt-0.5 block truncate text-xs font-semibold text-zinc-900">{item.title}</span>
+          <span className="mt-1 flex items-center gap-1.5">
+            {item.kind === "candidate" && item.candidate ? (
+              <span
+                className={cn(
+                  "inline-flex h-5 items-center rounded-full px-2 text-[10px] font-semibold",
+                  CONFIDENCE_CLS[item.candidate.confidence] ?? "bg-zinc-100 text-zinc-600",
+                )}
+              >
+                {relation.candidatePrefix} {relation.confidenceLevel[item.candidate.confidence as keyof typeof relation.confidenceLevel] ?? item.candidate.confidence}
+              </span>
+            ) : (
+              statusBadge(item.status, relation)
+            )}
+          </span>
+        </span>
+      </Link>
+      <button
+        aria-label={detailsLabel}
+        className={cn(
+          "absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md border transition",
+          isSelected
+            ? cn(cfg.borderCls, cfg.bgCls, cfg.textCls)
+            : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-300 hover:text-zinc-600",
+        )}
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          onSelect()
+        }}
+        title={detailsLabel}
+        type="button"
+      >
+        <Info className="h-3 w-3" />
+      </button>
+    </div>
   )
 }
 

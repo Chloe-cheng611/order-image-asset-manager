@@ -30,10 +30,10 @@ export async function WorkspaceShell({
 
   return (
     <main className="ops-dashboard min-h-screen">
-      <div className="mx-auto max-w-[1680px] px-4 py-4 md:px-6 xl:px-8">
-        <div className="grid gap-4 lg:grid-cols-[76px_minmax(0,1fr)]">
+      <div className="mx-auto max-w-[1680px] px-4 py-5 md:px-6 xl:px-8">
+        <div className="grid gap-5 lg:grid-cols-[68px_minmax(0,1fr)]">
           <WorkspaceRail active={active} currentOrderNo={currentOrderNo} />
-          <div className="min-w-0 space-y-4">
+          <div className="min-w-0 space-y-5">
             <WorkspaceTopbar
               active={active}
               currentOrderNo={currentOrderNo}
@@ -42,14 +42,17 @@ export async function WorkspaceShell({
               userEmail={userEmail}
             />
             {showDemoBanner ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold">{banner.title}</p>
-                    <p className="mt-0.5 text-xs leading-5 text-amber-800">{banner.description}</p>
+              <div className="rounded-xl border border-[var(--hairline)] bg-white px-4 py-3 text-sm shadow-[0_1px_2px_rgba(15,17,22,0.03)]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span aria-hidden="true" className="mt-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
+                    <div>
+                      <p className="text-[13px] font-medium text-[var(--ink-1)]">{banner.title}</p>
+                      <p className="mt-0.5 text-xs leading-5 text-[var(--ink-4)]">{banner.description}</p>
+                    </div>
                   </div>
                   {profile?.tenantMode === "read_only" ? (
-                    <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-amber-700">
+                    <span className="rounded-full border border-[var(--hairline-strong)] bg-[var(--secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-3)]">
                       {banner.readOnly}
                     </span>
                   ) : null}

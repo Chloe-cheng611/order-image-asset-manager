@@ -350,9 +350,9 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
       {/* ── Search / filter bar ── */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-5)]" />
           <Input
-            className="h-9 rounded-lg border-zinc-200 pl-8 text-sm"
+            className="h-9 rounded-md border-[var(--hairline-strong)] pl-8 text-sm"
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -365,7 +365,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
         </div>
 
         <Select onValueChange={(v) => handleSelectFilter(v as ListFilter)} value={listFilter}>
-          <SelectTrigger className="h-9 w-[160px] rounded-lg border-zinc-200 text-sm">
+          <SelectTrigger className="h-9 w-[160px] rounded-md border-[var(--hairline-strong)] text-sm">
             <SelectValue placeholder={review.statusSelect.placeholder} />
           </SelectTrigger>
           <SelectContent>
@@ -388,7 +388,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           }
           value={roleFilter}
         >
-          <SelectTrigger className="h-9 w-[180px] rounded-lg border-zinc-200 text-sm">
+          <SelectTrigger className="h-9 w-[180px] rounded-md border-[var(--hairline-strong)] text-sm">
             <SelectValue placeholder={review.roleSelect.placeholder} />
           </SelectTrigger>
           <SelectContent>
@@ -402,7 +402,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
         </Select>
 
         <Button
-          className="ml-auto h-9 rounded-lg border-zinc-200 bg-white px-3 text-sm text-zinc-600 shadow-none hover:bg-zinc-50"
+          className="ml-auto h-9 rounded-md border-[var(--hairline-strong)] bg-white px-3 text-sm text-[var(--ink-3)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
           onClick={resetFilters}
           size="sm"
           variant="outline"
@@ -411,7 +411,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           {review.reset}
         </Button>
         <Button
-          className="h-9 rounded-lg bg-indigo-600 px-3 text-sm text-white shadow-none hover:bg-indigo-700"
+          className="h-9 rounded-md bg-[var(--ink-1)] px-3 text-sm text-white shadow-none hover:bg-black"
           onClick={() => router.push(makeReviewHref(data.order.orderNo, data.filters, { query: search.trim(), page: 1 }))}
           size="sm"
           type="button"
@@ -424,24 +424,24 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
       {/* ── Status summary ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
-          { label: review.summaryCards.pending, value: stats.pending, valueCls: stats.pending > 0 ? "text-amber-600" : "text-zinc-900" },
-          { label: review.summaryCards.needsUpdate, value: stats.needsUpdate, valueCls: stats.needsUpdate > 0 ? "text-amber-600" : "text-zinc-900" },
-          { label: review.summaryCards.approved, value: stats.approved, valueCls: "text-emerald-600" },
-          { label: review.summaryCards.rejected, value: stats.rejected, valueCls: stats.rejected > 0 ? "text-rose-600" : "text-zinc-900" },
+          { label: review.summaryCards.pending, value: stats.pending, valueCls: stats.pending > 0 ? "text-amber-700" : "text-[var(--ink-1)]" },
+          { label: review.summaryCards.needsUpdate, value: stats.needsUpdate, valueCls: stats.needsUpdate > 0 ? "text-amber-700" : "text-[var(--ink-1)]" },
+          { label: review.summaryCards.approved, value: stats.approved, valueCls: "text-emerald-700" },
+          { label: review.summaryCards.rejected, value: stats.rejected, valueCls: stats.rejected > 0 ? "text-rose-600" : "text-[var(--ink-1)]" },
           {
             label: review.summaryCards.alerts,
             value: alertCount,
-            valueCls: alertCount > 0 ? "text-amber-700" : "text-zinc-900",
+            valueCls: alertCount > 0 ? "text-amber-700" : "text-[var(--ink-1)]",
             warn: alertCount > 0,
           },
         ].map(({ label, value, valueCls, warn }) => (
-          <div key={label} className={cn("ops-panel p-3", warn && "border-amber-200 bg-amber-50")}>
-            <p className="ops-kicker text-[10px]">{label}</p>
-            <div className="mt-1 flex items-center gap-1">
-              {warn && value > 0 && <AlertTriangle className="h-4 w-4 text-amber-500" />}
-              <p className={cn("text-2xl font-semibold", valueCls)}>{value}</p>
+          <div key={label} className={cn("ops-panel px-3.5 py-3", warn && "border-amber-200 bg-amber-50/60")}>
+            <p className={cn("ops-kicker", warn && "text-amber-700")}>{label}</p>
+            <div className="mt-2 flex items-center gap-1">
+              {warn && value > 0 && <AlertTriangle className="h-4 w-4 text-amber-600" strokeWidth={2} />}
+              <p className={cn("text-2xl font-semibold tracking-tight tabular-nums", valueCls)}>{value}</p>
             </div>
-            <p className={cn("text-[11px]", warn && value > 0 ? "text-amber-600" : "text-zinc-400")}>{review.summaryCards.itemsSuffix}</p>
+            <p className={cn("text-[11px]", warn && value > 0 ? "text-amber-700/80" : "text-[var(--ink-5)]")}>{review.summaryCards.itemsSuffix}</p>
           </div>
         ))}
       </div>
@@ -454,23 +454,23 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           style={{ maxHeight: "calc(100vh - 26rem)" }}
         >
           {/* Filter tabs */}
-          <div className="flex shrink-0 border-b border-zinc-100">
+          <div className="flex shrink-0 border-b border-[var(--soft-divider)]">
             {filterTabs.map(({ key, label, count }) => (
               <Link
                 key={key}
                 className={cn(
                   "px-3 py-2.5 text-xs font-medium transition-colors",
                   listFilter === key
-                    ? "border-b-2 border-indigo-600 text-indigo-700"
-                    : "text-zinc-500 hover:text-zinc-700",
+                    ? "border-b-2 border-[var(--ink-1)] text-[var(--ink-1)]"
+                    : "border-b-2 border-transparent text-[var(--ink-4)] hover:text-[var(--ink-1)]",
                 )}
                 href={makeReviewHref(data.order.orderNo, data.filters, { status: key, page: 1 })}
               >
                 {label}
                 <span
                   className={cn(
-                    "ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                    listFilter === key ? "bg-indigo-100 text-indigo-700" : "bg-zinc-100 text-zinc-500",
+                    "ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                    listFilter === key ? "bg-[var(--secondary)] text-[var(--ink-2)]" : "bg-[var(--secondary)] text-[var(--ink-5)]",
                   )}
                 >
                   {count}
@@ -480,18 +480,18 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           </div>
 
           {/* Sort row */}
-          <div className="shrink-0 border-b border-zinc-100 px-4 py-2">
-            <p className="text-[11px] text-zinc-400">{review.sortLabel}</p>
+          <div className="shrink-0 border-b border-[var(--soft-divider)] px-4 py-2">
+            <p className="text-[11px] text-[var(--ink-5)]">{review.sortLabel}</p>
           </div>
 
           {/* Asset rows */}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {pagedAssets.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
-                <p className="text-sm text-zinc-400">{review.noAssets}</p>
+                <p className="text-sm text-[var(--ink-4)]">{review.noAssets}</p>
               </div>
             ) : (
-              <div className="divide-y divide-zinc-50">
+              <div className="divide-y divide-[var(--soft-divider)]">
                 {pagedAssets.map((asset) => {
                   const badgeLabel = reviewBadge[asset.reviewStatus] ?? reviewBadge.pending
                   const badgeCls = REVIEW_BADGE_CLS[asset.reviewStatus] ?? REVIEW_BADGE_CLS.pending
@@ -499,13 +499,15 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                     <button
                       key={asset.id}
                       className={cn(
-                        "flex w-full gap-3 px-3 py-3 text-left transition",
-                        selectedId === asset.id ? "bg-indigo-50" : "hover:bg-zinc-50",
+                        "relative flex w-full gap-3 px-3 py-3 text-left transition",
+                        selectedId === asset.id
+                          ? "bg-[var(--secondary)] before:absolute before:left-0 before:top-0 before:h-full before:w-0.5 before:bg-[var(--accent)]"
+                          : "hover:bg-[var(--secondary)]/60",
                       )}
                       onClick={() => handleSelectAsset(asset.id)}
                       type="button"
                     >
-                      <div className="relative h-14 w-16 shrink-0 overflow-hidden rounded-lg bg-zinc-100">
+                      <div className="relative h-14 w-16 shrink-0 overflow-hidden rounded-md bg-[var(--secondary)]">
                         <Image
                           alt={asset.filename}
                           className="object-cover"
@@ -517,15 +519,15 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start gap-2">
-                          <p className="min-w-0 truncate text-xs font-semibold text-zinc-900">{asset.filename}</p>
+                          <p className="min-w-0 truncate text-[12px] font-semibold text-[var(--ink-1)]">{asset.filename}</p>
                           <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold", badgeCls)}>
                             {badgeLabel}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[11px] text-zinc-500">
+                        <p className="mt-0.5 text-[11px] text-[var(--ink-4)]">
                           {roleLabels[asset.assetRole] ?? asset.assetRole}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-zinc-400">
+                        <p className="mt-0.5 text-[10px] text-[var(--ink-5)]">
                           {asset.uploadedBy ?? "—"} · {review.updatedPrefix} {fmtRelative(asset.uploadedAt || asset.uploadDate)}
                         </p>
                       </div>
@@ -538,8 +540,8 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
 
           {/* Pagination */}
           {data.total > data.pageSize && (
-            <div className="flex shrink-0 items-center justify-between border-t border-zinc-100 px-4 py-2">
-              <p className="text-[11px] text-zinc-400">
+            <div className="flex shrink-0 items-center justify-between border-t border-[var(--soft-divider)] px-4 py-2">
+              <p className="text-[11px] text-[var(--ink-5)] tabular-nums">
                 {review.pagination(
                   data.total,
                   (data.page - 1) * data.pageSize + 1,
@@ -550,7 +552,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 <Link
                   aria-disabled={data.page === 1}
                   className={cn(
-                    "flex h-6 w-6 items-center justify-center rounded border border-zinc-200 text-zinc-500 hover:bg-zinc-50",
+                    "flex h-6 w-6 items-center justify-center rounded border border-[var(--hairline-strong)] text-[var(--ink-4)] hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]",
                     data.page === 1 && "pointer-events-none opacity-40",
                   )}
                   href={makeReviewHref(data.order.orderNo, data.filters, { page: Math.max(1, data.page - 1) })}
@@ -561,10 +563,10 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                   <Link
                     key={p}
                     className={cn(
-                      "flex h-6 w-6 items-center justify-center rounded border text-[11px]",
+                      "flex h-6 w-6 items-center justify-center rounded border text-[11px] tabular-nums",
                       p === data.page
-                        ? "border-indigo-600 bg-indigo-600 text-white"
-                        : "border-zinc-200 text-zinc-600 hover:bg-zinc-50",
+                        ? "border-[var(--ink-1)] bg-[var(--ink-1)] text-white"
+                        : "border-[var(--hairline-strong)] text-[var(--ink-3)] hover:bg-[var(--secondary)]",
                     )}
                     href={makeReviewHref(data.order.orderNo, data.filters, { page: p })}
                   >
@@ -574,7 +576,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 <Link
                   aria-disabled={data.page === totalPages}
                   className={cn(
-                    "flex h-6 w-6 items-center justify-center rounded border border-zinc-200 text-zinc-500 hover:bg-zinc-50",
+                    "flex h-6 w-6 items-center justify-center rounded border border-[var(--hairline-strong)] text-[var(--ink-4)] hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]",
                     data.page === totalPages && "pointer-events-none opacity-40",
                   )}
                   href={makeReviewHref(data.order.orderNo, data.filters, { page: Math.min(totalPages, data.page + 1) })}
@@ -628,7 +630,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
               {/* Details */}
               <div className="space-y-4 p-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-zinc-900">{selectedAsset.filename}</h2>
+                  <h2 className="text-[13px] font-semibold text-[var(--ink-1)]">{selectedAsset.filename}</h2>
                   <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                     {[
                       { label: review.previewDetails.assetRole, value: roleLabels[selectedAsset.assetRole] ?? selectedAsset.assetRole },
@@ -648,8 +650,8 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                       { label: review.previewDetails.uploadedBy, value: selectedAsset.uploadedBy ?? "—" },
                     ].map(({ label, value }) => (
                       <div key={label}>
-                        <p className="text-zinc-400">{label}</p>
-                        <p className="font-medium text-zinc-800">{value}</p>
+                        <p className="text-[var(--ink-5)]">{label}</p>
+                        <p className="font-medium text-[var(--ink-1)] tabular-nums">{value}</p>
                       </div>
                     ))}
                   </div>
@@ -659,7 +661,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 {selectedAsset.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {selectedAsset.tags.map((tag) => (
-                      <span key={tag} className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600">
+                      <span key={tag} className="rounded-full border border-[var(--hairline)] bg-white px-2 py-0.5 text-xs text-[var(--ink-3)]">
                         {tag}
                       </span>
                     ))}
@@ -668,22 +670,22 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
 
                 {/* Note */}
                 {selectedAsset.note && (
-                  <p className="rounded-lg bg-zinc-50 px-3 py-2.5 text-sm leading-6 text-zinc-600">
+                  <p className="rounded-md border border-[var(--hairline)] bg-[var(--secondary)]/60 px-3 py-2.5 text-sm leading-6 text-[var(--ink-2)]">
                     {selectedAsset.note}
                   </p>
                 )}
 
                 {/* Latest review */}
                 {selectedAsset.latestReview?.commentText && (
-                  <div className="rounded-lg border border-zinc-100 bg-zinc-50 p-3">
-                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{review.latestComment}</p>
-                    <p className="text-sm leading-5 text-zinc-700">{selectedAsset.latestReview.commentText}</p>
+                  <div className="rounded-md border border-[var(--hairline)] bg-[var(--secondary)]/60 p-3">
+                    <p className="ops-kicker mb-1">{review.latestComment}</p>
+                    <p className="text-sm leading-5 text-[var(--ink-2)]">{selectedAsset.latestReview.commentText}</p>
                   </div>
                 )}
               </div>
             </>
           ) : (
-            <div className="flex min-h-80 items-center justify-center text-sm text-zinc-400">
+            <div className="flex min-h-80 items-center justify-center text-sm text-[var(--ink-4)]">
               {review.selectAsset}
             </div>
           )}
@@ -693,17 +695,17 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
         <aside className="ops-panel h-fit space-y-4 p-4 xl:sticky xl:top-4">
           <div>
             <p className="ops-kicker">{review.actionsPanel.kicker}</p>
-            <p className="mt-1 text-xs text-zinc-500">{review.actionsPanel.description}</p>
+            <p className="mt-1 text-xs text-[var(--ink-4)]">{review.actionsPanel.description}</p>
           </div>
           {!canAct && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+            <div className="rounded-md border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-700">
               {review.insufficientRole(PROFILE_ROLE_LABELS[userRole])}
             </div>
           )}
 
           {/* Judgment buttons */}
           <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{review.actionsPanel.judgmentLabel}</p>
+            <p className="ops-kicker mb-2">{review.actionsPanel.judgmentLabel}</p>
             <div className="space-y-2">
               {(Object.keys(judgmentMeta) as AssetReviewJudgment[]).map((key) => {
                 const Icon = JUDGMENT_ICON[key]
@@ -713,14 +715,14 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                   <button
                     key={key}
                     className={cn(
-                      "flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-sm font-medium transition",
+                      "flex w-full items-center gap-3 rounded-md border px-4 py-2.5 text-[13px] font-medium transition",
                       isActive ? cls.activeCls : cls.idleCls,
                     )}
                     disabled={!selectedAsset || isPending || !canAct}
                     onClick={() => setPendingJudgment(isActive ? null : key)}
                     type="button"
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
+                    <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                     {judgmentMeta[key]}
                   </button>
                 )
@@ -730,11 +732,11 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
 
           {/* Comment */}
           <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+            <p className="ops-kicker mb-2">
               {review.actionsPanel.commentLabel}
             </p>
             <Textarea
-              className="min-h-[72px] resize-none rounded-lg border-zinc-200 text-sm"
+              className="min-h-[72px] resize-none rounded-md border-[var(--hairline-strong)] text-sm focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]"
               disabled={isPending}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder={review.actionsPanel.commentPlaceholder}
@@ -744,12 +746,12 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
 
           {/* Rejection reason */}
           <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+            <p className="ops-kicker mb-2">
               {review.actionsPanel.reasonLabel}
-              {needsReason && <span className="ml-1 text-rose-500">{review.actionsPanel.reasonRequired}</span>}
+              {needsReason && <span className="ml-1 normal-case tracking-normal text-rose-500">{review.actionsPanel.reasonRequired}</span>}
             </p>
             <Select onValueChange={(v) => setReasonId(v === "none" ? "" : v)} value={reasonId || "none"}>
-              <SelectTrigger className="h-9 rounded-lg border-zinc-200 text-sm">
+              <SelectTrigger className="h-9 rounded-md border-[var(--hairline-strong)] text-sm">
                 <SelectValue placeholder={review.actionsPanel.reasonPlaceholder} />
               </SelectTrigger>
               <SelectContent>
@@ -761,13 +763,13 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 ))}
               </SelectContent>
             </Select>
-            <div className="mt-2 rounded-lg border border-zinc-100 bg-zinc-50 p-2">
+            <div className="mt-2 rounded-md border border-[var(--hairline)] bg-[var(--secondary)]/60 p-2">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                <p className="ops-kicker">
                   {review.actionsPanel.templateManager}
                 </p>
                 <Button
-                  className="h-7 rounded-md border-zinc-200 bg-white px-2 text-[11px] text-zinc-500 shadow-none hover:text-rose-600"
+                  className="h-7 rounded-md border-[var(--hairline-strong)] bg-white px-2 text-[11px] text-[var(--ink-4)] shadow-none hover:text-rose-600"
                   disabled={!selectedReason || selectedReason.isSystem || isPending || !canAct}
                   onClick={handleDeleteTemplate}
                   size="sm"
@@ -781,7 +783,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
               </div>
               <div className="flex gap-1.5">
                 <Input
-                  className="h-8 min-w-0 flex-1 rounded-lg border-zinc-200 bg-white text-xs"
+                  className="h-8 min-w-0 flex-1 rounded-md border-[var(--hairline-strong)] bg-white text-xs"
                   disabled={isPending || !canAct}
                   maxLength={80}
                   onChange={(event) => setTemplateName(event.target.value)}
@@ -796,7 +798,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                   onValueChange={(value) => setTemplateSeverity(value as RejectionReason["severity"])}
                   value={templateSeverity}
                 >
-                  <SelectTrigger className="h-8 w-[92px] rounded-lg border-zinc-200 bg-white text-xs">
+                  <SelectTrigger className="h-8 w-[92px] rounded-md border-[var(--hairline-strong)] bg-white text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -806,7 +808,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                   </SelectContent>
                 </Select>
                 <Button
-                  className="h-8 rounded-lg bg-white px-2 text-xs text-indigo-700 shadow-none"
+                  className="h-8 rounded-md border-[var(--hairline-strong)] bg-white px-2 text-xs text-[var(--ink-2)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                   disabled={!templateName.trim() || isPending || !canAct}
                   onClick={handleCreateTemplate}
                   size="sm"
@@ -823,7 +825,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           {/* Execute */}
           <div className="space-y-2">
             <Button
-              className="h-10 w-full rounded-lg bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="h-10 w-full rounded-md bg-[var(--ink-1)] text-[13px] font-semibold text-white shadow-none hover:bg-black disabled:opacity-50"
               disabled={!canSubmit}
               onClick={handleExecute}
               type="button"
@@ -831,7 +833,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
               {review.actionsPanel.execute}
             </Button>
             <button
-              className="w-full text-center text-xs text-zinc-400 hover:text-zinc-600"
+              className="w-full text-center text-xs text-[var(--ink-5)] hover:text-[var(--ink-2)]"
               onClick={handleSaveDraft}
               type="button"
             >
@@ -843,18 +845,18 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
 
       {/* ── Bottom: progress ── */}
       <div className="ops-panel overflow-hidden">
-        <div className="border-b border-zinc-100 px-4 py-3">
-          <p className="text-sm font-semibold text-zinc-800">{review.progressPanel.title}</p>
+        <div className="border-b border-[var(--soft-divider)] px-4 py-3">
+          <p className="text-[13px] font-semibold text-[var(--ink-1)]">{review.progressPanel.title}</p>
         </div>
         <div className="grid gap-6 p-4 xl:grid-cols-[16rem_1fr]">
           {/* Overall */}
           <div>
             <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="text-zinc-600">{review.progressPanel.overall}</span>
-              <span className="font-semibold text-zinc-900">{progress.pct}%</span>
+              <span className="text-[var(--ink-3)]">{review.progressPanel.overall}</span>
+              <span className="font-semibold text-[var(--ink-1)] tabular-nums">{progress.pct}%</span>
             </div>
             <Progress className="h-2" value={progress.pct} />
-            <p className="mt-1.5 text-[11px] text-zinc-400">
+            <p className="mt-1.5 text-[11px] text-[var(--ink-5)] tabular-nums">
               {review.progressPanel.completedHelper(progress.total, progress.done, progress.pct)}
             </p>
           </div>
@@ -864,13 +866,13 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
             {progress.byRole.map(({ role, total, done, pct }) => (
               <div key={role}>
                 <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="text-zinc-600">{roleLabels[role as keyof typeof roleLabels] ?? role}</span>
-                  <span className="font-medium text-zinc-800">
+                  <span className="text-[var(--ink-3)]">{roleLabels[role as keyof typeof roleLabels] ?? role}</span>
+                  <span className="font-medium text-[var(--ink-1)] tabular-nums">
                     {done} / {total}
                   </span>
                 </div>
                 <Progress className="h-1.5" value={pct} />
-                <p className="mt-0.5 text-[10px] text-zinc-400">{pct}%</p>
+                <p className="mt-0.5 text-[10px] text-[var(--ink-5)] tabular-nums">{pct}%</p>
               </div>
             ))}
           </div>

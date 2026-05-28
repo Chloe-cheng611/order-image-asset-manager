@@ -43,9 +43,15 @@ const en = {
   auth: {
     page: {
       kicker: "Order Asset Manager",
+      livePill: "Live portfolio demo",
       title: "Enterprise-grade order linking with a clean, modern review surface.",
       description:
         "Connect duplicate orders, review image assets, and maintain a traceable audit trail in one Supabase-backed workspace.",
+      stats: [
+        { label: "6 connected screens", description: "Orders · Workbench · Studio · Review · Relations · Activity" },
+        { label: "EN / JP bilingual", description: "Locale persisted per-user via cookie" },
+        { label: "Realtime + RBAC", description: "Supabase Realtime + role-gated mutations" },
+      ],
       cards: {
         mapping: {
           title: "Order mapping",
@@ -103,8 +109,9 @@ const en = {
       secureLogin: "Secure Login",
       or: "Or",
       demoTitle: "Portfolio demo",
+      demoBadge: "Start here",
       demoDescription:
-        "Enter a sandbox workspace with seeded orders, reviews, relations, and rate-limited write actions.",
+        "One-click into a sandbox workspace with seeded orders, reviews, relations, and rate-limited write actions.",
       demoButton: "Try Demo",
       demoLoginFailed: "Demo login failed",
     },
@@ -227,6 +234,10 @@ const en = {
         uploadQueue: "Upload queue",
         uploadQueueSummary: (completed: number, total: number) => `${completed}/${total} uploaded`,
         uploadQueueReady: (count: number) => `${count} file${count === 1 ? "" : "s"} ready to upload`,
+        uploadReadyHint: "Click \"Upload images\" below to start the upload.",
+        uploadedBadge: "Uploaded",
+        uploadBatchSuccess: (count: number) =>
+          count === 1 ? "1 asset uploaded" : `${count} assets uploaded`,
         clearCompleted: "Clear completed",
         uploadFooter: "Uploads persist to private Storage and create an audit trail.",
         assetRole: "Asset role",
@@ -503,6 +514,7 @@ const en = {
         reject: "Reject",
         dismiss: "Dismiss",
         emptyHelp: "Select any node on the graph to see details and actions.",
+        showDetails: "Show details",
       },
       messages: {
         removeLinkFailed: "Failed to remove link",
@@ -1084,26 +1096,32 @@ const ja: typeof en = {
   auth: {
     page: {
       kicker: "注文アセット管理",
-      title: "洗練されたレビュー体験を備えた、エンタープライズ向け注文連携ワークスペース。",
+      livePill: "ライブデモ公開中",
+      title: "重複注文の関連付けと画像レビューを、ひとつのワークスペースで完結。",
       description:
-        "重複注文の関連付け、画像アセットの確認、監査ログの追跡を、Supabase ベースのワークスペースで一元管理します。",
+        "注文マッピング、アセット審査、監査ログを Supabase 上で統合。Realtime と RBAC を備えた、実務想定のレビュー基盤です。",
+      stats: [
+        { label: "6 画面シームレス連携", description: "一覧・ワークベンチ・スタジオ・レビュー・関連・履歴" },
+        { label: "EN / JP バイリンガル", description: "言語設定はクッキーで永続化" },
+        { label: "Realtime + RBAC", description: "Supabase Realtime と役割別の権限制御" },
+      ],
       cards: {
         mapping: {
           title: "注文マッピング",
-          description: "SAME、RELATIONS、REFERENCES をひとつの運用ボードで確認できます。",
+          description: "SAME / RELATIONS / REFERENCES を 1 枚のリレーションボードで把握。",
         },
         review: {
           title: "アセットレビュー",
-          description: "画像、タグ、メモをリンク文脈のまま確認できます。",
+          description: "画像・タグ・メモを、紐づく注文の文脈ごと確認できます。",
         },
         suggestions: {
-          title: "候補提案",
-          description: "候補リンクをすばやく承認し、判断履歴を残せます。",
+          title: "関連候補レコメンド",
+          description: "提案された関連リンクをワンクリックで承認／却下。判断履歴も自動で残ります。",
         },
       },
-      spotlightTitle: "ただの管理画面ではない、実務向けの運用フロー",
+      spotlightTitle: "管理画面ではなく、実務に直結する運用フロー",
       spotlightDescription:
-        "プロジェクト用メールでサインインすると、ライブなワークスペースに入れます。承認した変更はすべて保存され、監査可能で、プレゼンにもそのまま使えます。",
+        "プロジェクト用メールでサインインすれば、本番相当のワークスペースに入れます。承認内容はすべて保存・監査可能で、そのままプレゼンや社内共有にも活用できます。",
       signalsKicker: "ワークスペース指標",
       signals: [
         {
@@ -1124,7 +1142,7 @@ const ja: typeof en = {
       kicker: "ワークスペースアクセス",
       title: "サインインして続行",
       description:
-        "プロジェクト用メールアドレスでライブな注文連携ワークスペースに入れます。外部アドレスで招待を送るには、Supabase 側でカスタム SMTP が必要です。",
+        "プロジェクト用メールで本番相当のワークスペースに入れます。外部メール宛に招待を送る場合は、Supabase 側のカスタム SMTP 設定が必要です。",
       chips: ["マジックリンク", "OTP フォールバック", "Supabase 保護"],
       alerts: {
         authUpdate: "認証のお知らせ",
@@ -1136,7 +1154,7 @@ const ja: typeof en = {
       fallbackKicker: "フォールバック認証",
       fallbackTitle: "ワンタイムコードで確認",
       fallbackDescription:
-        "Supabase のメールテンプレートがマジックリンクではなく 6 桁 OTP を送る場合は、こちらで確認できます。",
+        "Supabase 側で「マジックリンク」ではなく「6 桁 OTP」を送る設定にしている場合は、こちらから認証できます。",
       otpLabel: "ワンタイムコード",
       verifyCode: "コードを確認",
       footer:
@@ -1144,8 +1162,9 @@ const ja: typeof en = {
       secureLogin: "セキュアログイン",
       or: "または",
       demoTitle: "ポートフォリオデモ",
+      demoBadge: "まずはここから",
       demoDescription:
-        "サンプルの注文、レビュー、関連付け、書き込み制限付きのサンドボックスワークスペースに入れます。",
+        "ワンクリックでサンプル注文・レビュー・関連付け入りのサンドボックスに入れます（書き込みはレート制限つき）。",
       demoButton: "デモを試す",
       demoLoginFailed: "デモログインに失敗しました",
     },
@@ -1265,6 +1284,9 @@ const ja: typeof en = {
         uploadQueue: "アップロードキュー",
         uploadQueueSummary: (completed: number, total: number) => `${completed}/${total} 件アップロード済み`,
         uploadQueueReady: (count: number) => `${count} 件のファイルがアップロード待ちです`,
+        uploadReadyHint: "下の「画像をアップロード」を押すと送信されます。",
+        uploadedBadge: "アップロード済み",
+        uploadBatchSuccess: (count: number) => `${count} 件のアセットをアップロードしました`,
         clearCompleted: "完了済みをクリア",
         uploadFooter: "アップロードは private Storage に保存され、監査ログにも記録されます。",
         assetRole: "アセット種別",
@@ -1541,6 +1563,7 @@ const ja: typeof en = {
         reject: "拒否",
         dismiss: "無視",
         emptyHelp: "グラフ上のノードを選択すると、詳細とアクションが表示されます。",
+        showDetails: "詳細を表示",
       },
       messages: {
         removeLinkFailed: "リンクの削除に失敗しました",

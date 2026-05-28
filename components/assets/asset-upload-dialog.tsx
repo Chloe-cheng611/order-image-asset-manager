@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Uppy, { type UppyFile } from "@uppy/core"
-import { CheckCircle2, FileImage, ImagePlus, Loader2, Trash2, UploadCloud, XCircle } from "lucide-react"
+import { ArrowDown, CheckCircle2, FileImage, ImagePlus, Loader2, Trash2, UploadCloud, XCircle } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -44,6 +44,7 @@ interface UploadQueueItem {
   status: "queued" | "uploading" | "complete" | "error"
   type: string | null
   error?: string
+  previewUrl?: string
 }
 
 interface AssetUploadDialogProps {
@@ -72,7 +73,10 @@ function formatBytes(size: number | null) {
   return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`
 }
 
-function toQueueItem(file: UppyFile<UploadMeta, AssetUploadResponse>): UploadQueueItem {
+function toQueueItem(
+  file: UppyFile<UploadMeta, AssetUploadResponse>,
+  previewUrl?: string,
+): UploadQueueItem {
   return {
     id: file.id,
     name: file.name ?? "Untitled image",
@@ -80,6 +84,7 @@ function toQueueItem(file: UppyFile<UploadMeta, AssetUploadResponse>): UploadQue
     size: file.size ?? null,
     status: file.progress?.uploadComplete ? "complete" : file.progress?.uploadStarted ? "uploading" : "queued",
     type: file.type ?? null,
+    previewUrl,
   }
 }
 
@@ -95,6 +100,7 @@ export function AssetUploadDialog({ orderId, onUploaded }: AssetUploadDialogProp
   const [isUploading, setIsUploading] = useState(false)
   const [queue, setQueue] = useState<UploadQueueItem[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const previewUrlsRef = useRef<Map<string, string>>(new Map())
 
   const uppy = useMemo(() => {
     return new Uppy<UploadMeta, AssetUploadResponse>({
@@ -116,11 +122,30 @@ export function AssetUploadDialog({ orderId, onUploaded }: AssetUploadDialogProp
     })
   }, [assetRole, note, orderId, tags, uppy])
 
-  useEffect(() => {
-    const syncQueue = () => {
-      setQueue(uppy.getFiles().map(toQueueItem))
+  const syncQueue = useCallback(() => {
+    const files = uppy.getFiles()
+    const liveIds = new Set(files.map((file) => file.id))
+
+    for (const [id, url] of previewUrlsRef.current.entries()) {
+      if (!liveIds.has(id)) {
+        URL.revokeObjectURL(url)
+        previewUrlsRef.current.delete(id)
+      }
     }
 
+    setQueue(
+      files.map((file) => {
+        let previewUrl = previewUrlsRef.current.get(file.id)
+        if (!previewUrl && file.data instanceof Blob && file.type?.startsWith("image/")) {
+          previewUrl = URL.createObjectURL(file.data)
+          previewUrlsRef.current.set(file.id, previewUrl)
+        }
+        return toQueueItem(file, previewUrl)
+      }),
+    )
+  }, [uppy])
+
+  useEffect(() => {
     const handleRestrictionFailed = (_file: UppyFile<UploadMeta, AssetUploadResponse> | undefined, error: Error) => {
       toast({
         title: assetMessages.uploadFailed,
@@ -138,10 +163,15 @@ export function AssetUploadDialog({ orderId, onUploaded }: AssetUploadDialogProp
       uppy.off("file-removed", syncQueue)
       uppy.off("restriction-failed", handleRestrictionFailed)
     }
-  }, [assetMessages.uploadFailed, onUploaded, toast, uppy])
+  }, [assetMessages.uploadFailed, syncQueue, toast, uppy])
 
   useEffect(() => {
+    const urlsRef = previewUrlsRef
     return () => {
+      for (const url of urlsRef.current.values()) {
+        URL.revokeObjectURL(url)
+      }
+      urlsRef.current.clear()
       uppy.destroy()
     }
   }, [uppy])
@@ -174,6 +204,7 @@ export function AssetUploadDialog({ orderId, onUploaded }: AssetUploadDialogProp
     if (!filesToUpload.length) return
 
     setIsUploading(true)
+    let successCount = 0
 
     try {
       for (const file of filesToUpload) {
@@ -239,9 +270,16 @@ export function AssetUploadDialog({ orderId, onUploaded }: AssetUploadDialogProp
           auditLogEntry: body.auditLogEntry,
           assetStatus: body.assetStatus ?? "partial",
         })
+        successCount += 1
       }
     } finally {
       setIsUploading(false)
+      if (successCount > 0) {
+        toast({
+          title: assetMessages.uploadComplete,
+          description: assetMessages.uploadBatchSuccess(successCount),
+        })
+      }
     }
   }
 
@@ -400,18 +438,59 @@ export function AssetUploadDialog({ orderId, onUploaded }: AssetUploadDialogProp
                 ) : null}
               </div>
 
+              {queuedCount > 0 && !isUploading ? (
+                <div className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2.5 text-xs font-medium text-indigo-700">
+                  <ArrowDown className="h-4 w-4 shrink-0 animate-bounce text-indigo-600" />
+                  <span>{assetMessages.uploadReadyHint}</span>
+                </div>
+              ) : null}
+
               <div className="space-y-2">
                 {queue.map((item) => (
-                  <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <article
+                    key={item.id}
+                    className={cn(
+                      "rounded-2xl border bg-white p-3 transition-colors",
+                      item.status === "complete"
+                        ? "border-emerald-200 bg-emerald-50/40"
+                        : item.status === "error"
+                          ? "border-rose-200 bg-rose-50/40"
+                          : "border-slate-200",
+                    )}
+                  >
                     <div className="flex items-start gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-                        <FileImage className="h-5 w-5" />
+                      <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-500">
+                        {item.previewUrl ? (
+                          <img
+                            alt=""
+                            src={item.previewUrl}
+                            className={cn(
+                              "h-full w-full object-cover",
+                              item.status === "uploading" && "opacity-70",
+                            )}
+                          />
+                        ) : (
+                          <FileImage className="h-5 w-5" />
+                        )}
+                        {item.status === "uploading" ? (
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/15">
+                            <Loader2 className="h-4 w-4 animate-spin text-white" />
+                          </div>
+                        ) : null}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold text-slate-950">{item.name}</p>
-                            <p className="mt-1 text-xs text-slate-500">{formatBytes(item.size)}</p>
+                            <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                              <span>{formatBytes(item.size)}</span>
+                              {item.status === "complete" ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  {assetMessages.uploadedBadge}
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
                           <div className="flex items-center gap-2">
                             {item.status === "complete" ? (
@@ -436,7 +515,11 @@ export function AssetUploadDialog({ orderId, onUploaded }: AssetUploadDialogProp
                           <div
                             className={cn(
                               "h-full rounded-full transition-all",
-                              item.status === "error" ? "bg-rose-400" : "bg-indigo-600",
+                              item.status === "error"
+                                ? "bg-rose-400"
+                                : item.status === "complete"
+                                  ? "bg-emerald-500"
+                                  : "bg-indigo-600",
                             )}
                             style={{ width: `${item.progress}%` }}
                           />
@@ -463,15 +546,26 @@ export function AssetUploadDialog({ orderId, onUploaded }: AssetUploadDialogProp
               >
                 {messages.common.cancel}
               </Button>
-              <Button
-                className="ops-focus-ring rounded-xl bg-indigo-600 px-4 text-white hover:bg-indigo-700"
-                disabled={!queue.length || queuedCount === 0 || isUploading}
-                onClick={handleUpload}
-                type="button"
-              >
-                {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
-                {assetMessages.uploadButton}
-              </Button>
+              <div className="relative">
+                {queuedCount > 0 && !isUploading ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -inset-1 -z-10 animate-pulse rounded-2xl bg-indigo-500/30 blur-md"
+                  />
+                ) : null}
+                <Button
+                  className={cn(
+                    "ops-focus-ring rounded-xl bg-indigo-600 px-4 text-white hover:bg-indigo-700",
+                    queuedCount > 0 && !isUploading && "shadow-lg shadow-indigo-500/40 ring-2 ring-indigo-300/60",
+                  )}
+                  disabled={!queue.length || queuedCount === 0 || isUploading}
+                  onClick={handleUpload}
+                  type="button"
+                >
+                  {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
+                  {assetMessages.uploadButton}
+                </Button>
+              </div>
             </div>
           </div>
         </div>

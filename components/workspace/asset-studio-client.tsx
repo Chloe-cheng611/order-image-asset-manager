@@ -175,10 +175,10 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
       </div>
 
       {/* File info row */}
-      <div className="flex items-start justify-between gap-3 border-b border-zinc-100 px-4 py-3">
+      <div className="flex items-start justify-between gap-3 border-b border-[var(--soft-divider)] px-4 py-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-zinc-900">{asset.filename}</p>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
+          <p className="truncate text-[13px] font-semibold text-[var(--ink-1)]">{asset.filename}</p>
+          <p className="mt-0.5 text-[11px] text-[var(--ink-5)] tabular-nums">
             {(asset.mimeType ?? "image/jpeg").split("/")[1]?.toUpperCase()} · {fmtBytes(asset.fileSizeBytes)} ·{" "}
             {fmtDate(asset.uploadedAt || asset.uploadDate)}
           </p>
@@ -189,14 +189,16 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-zinc-100">
+      <div className="flex border-b border-[var(--soft-divider)]">
         {(["detail", "meta", "history"] as const).map((t) => {
           return (
             <button
               key={t}
               className={cn(
-                "px-4 py-2.5 text-sm font-medium transition-colors",
-                tab === t ? "border-b-2 border-indigo-600 text-indigo-700" : "text-zinc-500 hover:text-zinc-700",
+                "px-4 py-2.5 text-[13px] font-medium transition-colors",
+                tab === t
+                  ? "border-b-2 border-[var(--ink-1)] text-[var(--ink-1)]"
+                  : "border-b-2 border-transparent text-[var(--ink-4)] hover:text-[var(--ink-1)]",
               )}
               onClick={() => setTab(t)}
               type="button"
@@ -213,14 +215,16 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
           <>
             {/* Asset role */}
             <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.assetRoleLabel}</p>
-              <div className="flex flex-wrap gap-2">
+              <p className="ops-kicker mb-2">{detail.assetRoleLabel}</p>
+              <div className="flex flex-wrap gap-1.5">
                 {(["hero", "detail", "lifestyle", "reference"] as const).map((r) => (
                   <button
                     key={r}
                     className={cn(
-                      "rounded-full px-3 py-1 text-sm font-medium transition",
-                      role === r ? "bg-indigo-600 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200",
+                      "rounded-full px-3 py-1 text-[12px] font-medium transition",
+                      role === r
+                        ? "bg-[var(--ink-1)] text-white"
+                        : "border border-[var(--hairline)] bg-white text-[var(--ink-3)] hover:border-[var(--ink-5)] hover:text-[var(--ink-1)]",
                     )}
                     disabled={isPending}
                     onClick={() => setRole(r)}
@@ -234,19 +238,19 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
 
             {/* Tags */}
             <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.tagsLabel}</p>
+              <p className="ops-kicker mb-2">{detail.tagsLabel}</p>
               <div
-                className="flex min-h-9 cursor-text flex-wrap gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 p-2 focus-within:border-indigo-400 focus-within:ring-1 focus-within:ring-indigo-100"
+                className="flex min-h-9 cursor-text flex-wrap gap-1.5 rounded-md border border-[var(--hairline-strong)] bg-white p-2 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-ring)]"
                 onClick={() => tagInputRef.current?.focus()}
               >
                 {tags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex items-center gap-1 rounded-full bg-zinc-200 px-2 py-0.5 text-xs text-zinc-700"
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--secondary)] px-2 py-0.5 text-xs text-[var(--ink-2)]"
                   >
                     {tag}
                     <button
-                      className="text-zinc-400 hover:text-zinc-600"
+                      className="text-[var(--ink-5)] hover:text-[var(--ink-1)]"
                       onClick={(e) => {
                         e.stopPropagation()
                         setTags(tags.filter((t) => t !== tag))
@@ -259,7 +263,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
                 ))}
                 <input
                   ref={tagInputRef}
-                  className="min-w-[100px] flex-1 bg-transparent text-xs outline-none placeholder:text-zinc-400"
+                  className="min-w-[100px] flex-1 bg-transparent text-xs outline-none placeholder:text-[var(--ink-5)]"
                   disabled={isPending}
                   onChange={(e) => setTagInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -279,9 +283,9 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
 
             {/* Memo */}
             <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.memoLabel}</p>
+              <p className="ops-kicker mb-2">{detail.memoLabel}</p>
               <Textarea
-                className="min-h-[72px] resize-none rounded-lg border-zinc-200 text-sm"
+                className="min-h-[72px] resize-none rounded-md border-[var(--hairline-strong)] text-sm focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]"
                 disabled={isPending}
                 maxLength={500}
                 onChange={(e) => setNote(e.target.value)}
@@ -291,16 +295,16 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
             </div>
 
             {/* Hero section */}
-            <div className="rounded-lg border border-zinc-200 p-3">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.heroSectionTitle}</p>
+            <div className="rounded-md border border-[var(--hairline)] p-3">
+              <p className="ops-kicker mb-2">{detail.heroSectionTitle}</p>
               {asset.isHero ? (
-                <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+                <p className="flex items-center gap-1.5 text-[13px] font-medium text-emerald-700">
                   <Star className="h-3.5 w-3.5 fill-current" />
                   {detail.heroActive}
                 </p>
               ) : (
                 <Button
-                  className="h-8 w-full rounded-lg border-amber-200 bg-amber-50 px-3 text-sm text-amber-700 shadow-none hover:bg-amber-100"
+                  className="h-8 w-full rounded-md border-amber-200 bg-amber-50/70 px-3 text-[13px] text-amber-700 shadow-none hover:bg-amber-100"
                   disabled={isPending}
                   onClick={handleSetHero}
                   size="sm"
@@ -314,16 +318,16 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
             </div>
 
             {/* Review actions */}
-            <div className="rounded-lg border border-zinc-200 p-3">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{detail.reviewActionsTitle}</p>
+            <div className="rounded-md border border-[var(--hairline)] p-3">
+              <p className="ops-kicker mb-2">{detail.reviewActionsTitle}</p>
               <Button
                 asChild
-                className="h-8 w-full justify-start rounded-lg border-zinc-200 bg-white px-3 text-sm text-zinc-700 shadow-none hover:bg-zinc-50"
+                className="h-8 w-full justify-start rounded-md border-[var(--hairline-strong)] bg-white px-3 text-[13px] text-[var(--ink-2)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                 size="sm"
                 variant="outline"
               >
                 <Link href={`/orders/${orderNo}/review`}>
-                  <ClipboardCheck className="h-3.5 w-3.5 text-zinc-400" />
+                  <ClipboardCheck className="h-3.5 w-3.5 text-[var(--ink-4)]" />
                   {detail.gotoReviewQueue}
                 </Link>
               </Button>
@@ -332,7 +336,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
             {/* Save / Reset */}
             <div className="flex gap-2">
               <Button
-                className="flex-1 rounded-lg bg-indigo-600 px-3 text-sm text-white hover:bg-indigo-700"
+                className="flex-1 rounded-md bg-[var(--ink-1)] px-3 text-[13px] text-white shadow-none hover:bg-black"
                 disabled={!isDirty || isPending}
                 onClick={handleSave}
                 size="sm"
@@ -342,7 +346,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
                 {detail.saveMeta}
               </Button>
               <Button
-                className="rounded-lg border-zinc-200 bg-white px-3 text-sm text-zinc-600 shadow-none hover:bg-zinc-50"
+                className="rounded-md border-[var(--hairline-strong)] bg-white px-3 text-[13px] text-[var(--ink-3)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                 disabled={!isDirty || isPending}
                 onClick={() => {
                   setRole(asset.assetRole)
@@ -585,7 +589,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       {/* ── LEFT COLUMN ── */}
       <div className="space-y-4">
-        <div className="ops-panel flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <div className="ops-panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <SavedViewControls
             className="min-w-0"
             currentFilters={{ filter }}
@@ -600,7 +604,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
             scope="asset_studio"
           />
           <Button
-            className="h-8 rounded-lg border-zinc-200 bg-white px-2.5 text-xs text-zinc-600 shadow-none hover:bg-zinc-50"
+            className="h-8 rounded-md border-[var(--hairline-strong)] bg-white px-2.5 text-xs text-[var(--ink-3)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
             disabled={isBatchPending}
             onClick={handleExport}
             size="sm"
@@ -614,58 +618,58 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
 
         {/* Stats bar */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <div className="ops-panel p-3">
-            <p className="ops-kicker text-[10px]">{studio.stats.totalAssets}</p>
-            <p className="mt-1 text-2xl font-semibold text-zinc-900">{stats.total}</p>
-            <p className="text-[11px] text-zinc-400">{studio.stats.filesUnit}</p>
+          <div className="ops-panel px-3.5 py-3">
+            <p className="ops-kicker">{studio.stats.totalAssets}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--ink-1)] tabular-nums">{stats.total}</p>
+            <p className="text-[11px] text-[var(--ink-5)]">{studio.stats.filesUnit}</p>
           </div>
-          <div className="ops-panel p-3">
-            <p className="ops-kicker text-[10px]">{studio.stats.heroAssigned}</p>
-            <p className="mt-1 text-2xl font-semibold text-zinc-900">{stats.hero} / 1</p>
-            <p className="text-[11px] text-zinc-400">{studio.stats.heroNote}</p>
+          <div className="ops-panel px-3.5 py-3">
+            <p className="ops-kicker">{studio.stats.heroAssigned}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--ink-1)] tabular-nums">{stats.hero} <span className="text-[var(--ink-5)]">/ 1</span></p>
+            <p className="text-[11px] text-[var(--ink-5)]">{studio.stats.heroNote}</p>
           </div>
-          <div className="ops-panel p-3">
-            <p className="ops-kicker text-[10px]">{studio.stats.pending}</p>
-            <p className={cn("mt-1 text-2xl font-semibold", stats.pending > 0 ? "text-amber-600" : "text-zinc-900")}>
+          <div className="ops-panel px-3.5 py-3">
+            <p className="ops-kicker">{studio.stats.pending}</p>
+            <p className={cn("mt-2 text-2xl font-semibold tracking-tight tabular-nums", stats.pending > 0 ? "text-amber-700" : "text-[var(--ink-1)]")}>
               {stats.pending}
             </p>
-            <p className="text-[11px] text-zinc-400">{studio.stats.items}</p>
+            <p className="text-[11px] text-[var(--ink-5)]">{studio.stats.items}</p>
           </div>
-          <div className="ops-panel p-3">
-            <p className="ops-kicker text-[10px]">{studio.stats.rejected}</p>
-            <p className={cn("mt-1 text-2xl font-semibold", stats.rejected > 0 ? "text-rose-600" : "text-zinc-900")}>
+          <div className="ops-panel px-3.5 py-3">
+            <p className="ops-kicker">{studio.stats.rejected}</p>
+            <p className={cn("mt-2 text-2xl font-semibold tracking-tight tabular-nums", stats.rejected > 0 ? "text-rose-600" : "text-[var(--ink-1)]")}>
               {stats.rejected}
             </p>
-            <p className="text-[11px] text-zinc-400">{studio.stats.items}</p>
+            <p className="text-[11px] text-[var(--ink-5)]">{studio.stats.items}</p>
           </div>
-          <div className={cn("ops-panel p-3", alertCount > 0 && "border-amber-200 bg-amber-50")}>
-            <p className="ops-kicker text-[10px]">{studio.stats.alerts}</p>
+          <div className={cn("ops-panel px-3.5 py-3", alertCount > 0 && "border-amber-200 bg-amber-50/60")}>
+            <p className={cn("ops-kicker", alertCount > 0 && "text-amber-700")}>{studio.stats.alerts}</p>
             <p
               className={cn(
-                "mt-1 flex items-center gap-1 text-2xl font-semibold",
-                alertCount > 0 ? "text-amber-700" : "text-zinc-900",
+                "mt-2 flex items-center gap-1 text-2xl font-semibold tracking-tight tabular-nums",
+                alertCount > 0 ? "text-amber-700" : "text-[var(--ink-1)]",
               )}
             >
-              {alertCount > 0 && <AlertTriangle className="h-5 w-5" />}
+              {alertCount > 0 && <AlertTriangle className="h-4 w-4" strokeWidth={2} />}
               {alertCount}
             </p>
-            <p className={cn("text-[11px]", alertCount > 0 ? "text-amber-600" : "text-zinc-400")}>{studio.stats.requiresAttention}</p>
+            <p className={cn("text-[11px]", alertCount > 0 ? "text-amber-700/80" : "text-[var(--ink-5)]")}>{studio.stats.requiresAttention}</p>
           </div>
         </div>
 
         {/* Grid panel */}
         <div className="ops-panel overflow-hidden">
           {/* Filter tabs + upload button */}
-          <div className="flex items-center border-b border-zinc-100">
+          <div className="flex items-center border-b border-[var(--soft-divider)]">
             <div className="flex flex-1 items-end">
               {filterTabs.map(({ key, label, count }) => (
                 <button
                   key={key}
                   className={cn(
-                    "-mb-px px-4 py-2.5 text-sm font-medium transition-colors",
+                    "-mb-px px-4 py-2.5 text-[13px] font-medium transition-colors",
                     filter === key
-                      ? "border-b-2 border-indigo-600 text-indigo-700"
-                      : "text-zinc-500 hover:text-zinc-700",
+                      ? "border-b-2 border-[var(--ink-1)] text-[var(--ink-1)]"
+                      : "border-b-2 border-transparent text-[var(--ink-4)] hover:text-[var(--ink-1)]",
                   )}
                   onClick={() => setFilter(key)}
                   type="button"
@@ -673,8 +677,8 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   {label}
                   <span
                     className={cn(
-                      "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                      filter === key ? "bg-indigo-100 text-indigo-700" : "bg-zinc-100 text-zinc-500",
+                      "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                      filter === key ? "bg-[var(--secondary)] text-[var(--ink-2)]" : "bg-[var(--secondary)] text-[var(--ink-5)]",
                     )}
                   >
                     {count}
@@ -689,10 +693,13 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
 
           {/* Batch action bar */}
           {selectedIds.size > 0 && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50 px-4 py-2">
-              <span className="text-sm font-medium text-indigo-700">{studio.batch.selectedCount(selectedIds.size)}</span>
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--hairline)] bg-[var(--secondary)] px-4 py-2">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--ink-1)]">
+                <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                {studio.batch.selectedCount(selectedIds.size)}
+              </span>
               <button
-                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-100"
+                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--ink-4)] hover:bg-white hover:text-[var(--ink-1)]"
                 disabled={isBatchPending}
                 onClick={() => setSelectedIds(new Set())}
                 type="button"
@@ -702,7 +709,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
               </button>
               <div className="ml-auto flex flex-wrap items-center gap-1.5">
                 <select
-                  className="h-8 rounded-lg border border-indigo-100 bg-white px-2 text-xs text-zinc-600 outline-none focus:ring-1 focus:ring-indigo-300"
+                  className="h-8 rounded-md border border-[var(--hairline-strong)] bg-white px-2 text-xs text-[var(--ink-2)] outline-none focus:ring-2 focus:ring-[var(--accent-ring)]"
                   disabled={isBatchPending}
                   onChange={(event) => setBatchRole(event.target.value as AssetRole)}
                   value={batchRole}
@@ -712,7 +719,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   <option value="reference">{studio.batch.roleOptions.reference}</option>
                 </select>
                 <Button
-                  className="h-8 rounded-lg bg-white px-2.5 text-xs text-indigo-700 shadow-none"
+                  className="h-8 rounded-md border-[var(--hairline-strong)] bg-white px-2.5 text-xs text-[var(--ink-3)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                   disabled={isBatchPending}
                   onClick={() => handleBatchUpdate("role")}
                   size="sm"
@@ -722,7 +729,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   {studio.batch.setRole}
                 </Button>
                 <input
-                  className="h-8 w-36 rounded-lg border border-indigo-100 bg-white px-2 text-xs text-zinc-600 outline-none focus:ring-1 focus:ring-indigo-300"
+                  className="h-8 w-36 rounded-md border border-[var(--hairline-strong)] bg-white px-2 text-xs text-[var(--ink-2)] outline-none focus:ring-2 focus:ring-[var(--accent-ring)]"
                   disabled={isBatchPending}
                   onChange={(event) => setBatchTagInput(event.target.value)}
                   onKeyDown={(event) => {
@@ -732,7 +739,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   value={batchTagInput}
                 />
                 <Button
-                  className="h-8 rounded-lg bg-white px-2.5 text-xs text-indigo-700 shadow-none"
+                  className="h-8 rounded-md border-[var(--hairline-strong)] bg-white px-2.5 text-xs text-[var(--ink-3)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]"
                   disabled={isBatchPending}
                   onClick={() => handleBatchUpdate("addTags")}
                   size="sm"
@@ -742,7 +749,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   {studio.batch.addTags}
                 </Button>
                 <Button
-                  className="h-8 rounded-lg bg-white px-2.5 text-xs text-zinc-600 shadow-none"
+                  className="h-8 rounded-md border-[var(--hairline-strong)] bg-white px-2.5 text-xs text-[var(--ink-4)] shadow-none hover:bg-[var(--secondary)] hover:text-[var(--ink-2)]"
                   disabled={isBatchPending}
                   onClick={() => handleBatchUpdate("removeTags")}
                   size="sm"
@@ -752,7 +759,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   {studio.batch.removeTags}
                 </Button>
                 <Button
-                  className="h-8 rounded-lg bg-indigo-600 px-2.5 text-xs text-white shadow-none hover:bg-indigo-700"
+                  className="h-8 rounded-md bg-[var(--ink-1)] px-2.5 text-xs text-white shadow-none hover:bg-black"
                   disabled={isBatchPending}
                   onClick={() => handleBatchUpdate("review")}
                   size="sm"
@@ -777,39 +784,39 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                 <div
                   key={asset.id}
                   className={cn(
-                    "group relative cursor-pointer overflow-hidden rounded-xl border bg-white transition",
+                    "group relative cursor-pointer overflow-hidden rounded-lg border bg-white transition",
                     isSelected
-                      ? "border-indigo-400 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]"
-                      : "border-zinc-200 hover:border-zinc-300",
+                      ? "border-[rgba(79,70,229,0.4)] shadow-[0_0_0_3px_rgba(79,70,229,0.1)]"
+                      : "border-[var(--hairline)] hover:border-[var(--hairline-strong)]",
                   )}
                   onClick={() => setSelectedId(asset.id)}
                 >
                   {/* Checkbox */}
                   <button
                     className={cn(
-                      "absolute left-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded border-2 bg-white transition",
+                      "absolute left-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded border bg-white transition",
                       isChecked
-                        ? "border-indigo-600 bg-indigo-600"
-                        : "border-zinc-300 opacity-0 group-hover:opacity-100",
+                        ? "border-[var(--accent)] bg-[var(--accent)]"
+                        : "border-[var(--hairline-strong)] opacity-0 group-hover:opacity-100",
                     )}
                     onClick={(e) => toggleCheck(asset.id, e)}
                     type="button"
                   >
-                    {isChecked && <Check className="h-3 w-3 text-white" />}
+                    {isChecked && <Check className="h-3 w-3 text-white" strokeWidth={3} />}
                   </button>
 
                   {/* Hero star */}
                   {asset.isHero && (
-                    <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-white">
+                    <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white">
                       <Star className="h-3 w-3 fill-current" />
                     </div>
                   )}
 
                   {/* Thumbnail */}
-                  <div className="aspect-square overflow-hidden bg-zinc-100">
+                  <div className="aspect-square overflow-hidden bg-[var(--secondary)]">
                     <Image
                       alt={asset.filename}
-                      className="h-full w-full object-cover transition group-hover:scale-105"
+                      className="h-full w-full object-cover transition group-hover:scale-[1.03]"
                       height={160}
                       src={asset.url || "/placeholder.svg"}
                       unoptimized
@@ -818,10 +825,10 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   </div>
 
                   {/* Card info */}
-                  <div className="p-2">
-                    <p className="truncate text-xs font-medium text-zinc-800">{asset.filename}</p>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-600">
+                  <div className="p-2.5">
+                    <p className="truncate text-[12px] font-medium text-[var(--ink-1)]">{asset.filename}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      <span className="rounded-full border border-[var(--hairline)] bg-white px-1.5 py-0.5 text-[10px] text-[var(--ink-4)]">
                         {detailRoles[asset.assetRole]}
                       </span>
                       <span className={cn("rounded-full px-1.5 py-0.5 text-[10px]", reviewBadgeCl)}>
@@ -829,7 +836,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                       </span>
                     </div>
                     {asset.fileSizeBytes && (
-                      <p className="mt-0.5 text-[10px] text-zinc-400">{fmtBytes(asset.fileSizeBytes)}</p>
+                      <p className="mt-1 text-[10px] text-[var(--ink-5)] tabular-nums">{fmtBytes(asset.fileSizeBytes)}</p>
                     )}
                   </div>
                 </div>
@@ -837,25 +844,25 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
             })}
 
             {/* Upload dropzone */}
-            <div className="flex aspect-square flex-col items-center justify-center rounded-xl border-2 border-dashed border-zinc-200 bg-zinc-50 p-3 text-center transition hover:border-zinc-300">
-              <Upload className="mb-2 h-5 w-5 text-zinc-300" />
-              <p className="text-[11px] leading-tight text-zinc-400">{studio.grid.dropzone}</p>
-              <p className="mt-1 text-[10px] text-zinc-300">{studio.grid.dropzoneHint}</p>
+            <div className="flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--secondary)]/60 p-3 text-center transition hover:border-[var(--ink-5)] hover:bg-[var(--secondary)]">
+              <Upload className="mb-2 h-5 w-5 text-[var(--ink-5)]" strokeWidth={1.5} />
+              <p className="text-[11px] leading-tight text-[var(--ink-4)]">{studio.grid.dropzone}</p>
+              <p className="mt-1 text-[10px] text-[var(--ink-5)]">{studio.grid.dropzoneHint}</p>
             </div>
 
             {/* Empty filter state */}
             {filteredAssets.length === 0 && filter !== "all" && (
               <div className="col-span-full flex flex-col items-center justify-center py-12 text-center">
-                <ImageIcon className="mb-2 h-8 w-8 text-zinc-200" />
-                <p className="text-sm text-zinc-400">{studio.grid.empty}</p>
+                <ImageIcon className="mb-2 h-8 w-8 text-[var(--ink-5)]" strokeWidth={1.5} />
+                <p className="text-sm text-[var(--ink-4)]">{studio.grid.empty}</p>
               </div>
             )}
           </div>
 
           {/* Footer hint */}
-          <div className="flex items-center gap-2 border-t border-zinc-100 bg-zinc-50 px-4 py-2.5">
-            <Info className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-            <p className="text-xs text-zinc-500">{studio.heroRecommendation}</p>
+          <div className="flex items-center gap-2 border-t border-[var(--soft-divider)] bg-[var(--secondary)]/50 px-4 py-2.5">
+            <Info className="h-3.5 w-3.5 shrink-0 text-[var(--ink-5)]" strokeWidth={1.75} />
+            <p className="text-xs text-[var(--ink-4)]">{studio.heroRecommendation}</p>
           </div>
         </div>
       </div>
@@ -875,9 +882,9 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
           />
         ) : (
           <div className="ops-panel flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
-            <ImageIcon className="h-10 w-10 text-zinc-200" />
-            <p className="text-sm font-medium text-zinc-700">{studio.emptyDetail.title}</p>
-            <p className="text-xs leading-5 text-zinc-400">{studio.emptyDetail.helper}</p>
+            <ImageIcon className="h-10 w-10 text-[var(--ink-5)]" strokeWidth={1.5} />
+            <p className="text-sm font-medium text-[var(--ink-2)]">{studio.emptyDetail.title}</p>
+            <p className="text-xs leading-5 text-[var(--ink-4)]">{studio.emptyDetail.helper}</p>
           </div>
         )}
       </aside>

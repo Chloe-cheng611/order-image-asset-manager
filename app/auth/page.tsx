@@ -27,10 +27,22 @@ export default async function AuthPage() {
         <section className="relative flex flex-col justify-center lg:border-r border-slate-200/50 pr-4 lg:pr-12">
           <div className="w-full max-w-xl mx-auto lg:mx-0 py-12 lg:py-0">
             <div className="space-y-6">
-              <div className="flex items-center gap-2.5 text-slate-500">
-                <Layers className="h-5 w-5 text-slate-400" strokeWidth={1.5} />
-                <span className="text-sm font-medium tracking-wide">
-                  {messages.auth.page.kicker}
+              <div className="flex flex-wrap items-center gap-2.5 text-slate-500">
+                <div className="flex items-center gap-2">
+                  <Layers className="h-5 w-5 text-slate-400" strokeWidth={1.5} aria-hidden="true" />
+                  <span className="text-sm font-medium tracking-wide">
+                    {messages.auth.page.kicker}
+                  </span>
+                </div>
+                <span
+                  aria-label={messages.auth.page.livePill}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/70 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-700"
+                >
+                  <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  </span>
+                  {messages.auth.page.livePill}
                 </span>
               </div>
 
@@ -40,12 +52,24 @@ export default async function AuthPage() {
               <p className="text-base leading-relaxed text-slate-500">
                 {messages.auth.page.description}
               </p>
+
+              <dl className="grid gap-3 sm:grid-cols-3" aria-label={messages.auth.page.kicker}>
+                {messages.auth.page.stats.map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="ops-card-lift rounded-xl border border-[var(--hairline)] bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,17,22,0.03)]"
+                  >
+                    <dt className="ops-kicker text-[var(--accent-strong)]">{stat.label}</dt>
+                    <dd className="mt-1 text-[11.5px] leading-snug text-[var(--ink-4)]">{stat.description}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
 
             <div className="mt-16 space-y-8">
               {/* Feature 1 */}
               <div className="group flex gap-5">
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200/60 bg-slate-50 text-slate-600 transition-colors group-hover:bg-white group-hover:shadow-sm">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--hairline)] bg-white text-[var(--ink-3)] transition-colors group-hover:border-[var(--ink-5)] group-hover:text-[var(--ink-1)]">
                   <Link2 className="h-4 w-4" />
                 </div>
                 <div>
@@ -56,7 +80,7 @@ export default async function AuthPage() {
 
               {/* Feature 2 */}
               <div className="group flex gap-5">
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200/60 bg-slate-50 text-slate-600 transition-colors group-hover:bg-white group-hover:shadow-sm">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--hairline)] bg-white text-[var(--ink-3)] transition-colors group-hover:border-[var(--ink-5)] group-hover:text-[var(--ink-1)]">
                   <ImageIcon className="h-4 w-4" />
                 </div>
                 <div>
@@ -67,7 +91,7 @@ export default async function AuthPage() {
 
               {/* Feature 3 */}
               <div className="group flex gap-5">
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200/60 bg-slate-50 text-slate-600 transition-colors group-hover:bg-white group-hover:shadow-sm">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--hairline)] bg-white text-[var(--ink-3)] transition-colors group-hover:border-[var(--ink-5)] group-hover:text-[var(--ink-1)]">
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <div>
