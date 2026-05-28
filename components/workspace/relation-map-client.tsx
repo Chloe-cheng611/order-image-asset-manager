@@ -13,7 +13,6 @@ import {
   Layers,
   Link2,
   Maximize2,
-  Minus,
   Package,
   Plus,
   RotateCcw,
@@ -28,6 +27,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { RemoveLinkDialog } from "@/components/remove-link-dialog"
+import { AddLinkDialog } from "@/components/add-link-dialog"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useToast } from "@/hooks/use-toast"
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh"
@@ -470,15 +470,12 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
   const [removedLinkIds, setRemovedLinkIds] = useState<Set<string>>(new Set())
   const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null)
   const [addingToType, setAddingToType] = useState<LinkType | null>(null)
-  const [newLinkOrderNo, setNewLinkOrderNo] = useState("")
   const [search, setSearch] = useState("")
   const [isPending, startTransition] = useTransition()
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const canvasRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const [addLinkSearch, setAddLinkSearch] = useState("")
-  const [showAddSuggestions, setShowAddSuggestions] = useState(false)
   const [pendingRemoveLink, setPendingRemoveLink] = useState<{
     id: string
     orderNo: string
@@ -611,20 +608,19 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
     })
   }
 
-  const handleAddLink = () => {
-    if (!addingToType || !newLinkOrderNo.trim() || isPending) return
+  const handleAddLink = (orderNo: string) => {
+    if (!addingToType || !orderNo.trim() || isPending) return
 
-    const orderNo = newLinkOrderNo.trim().toUpperCase()
+    const normalizedOrderNo = orderNo.trim().toUpperCase()
 
     startTransition(async () => {
-      const result = await addLink(centerId, orderNo, addingToType)
+      const result = await addLink(centerId, normalizedOrderNo, addingToType)
       if (!result.success) {
         toast({ title: relation.messages.addLinkFailed, description: result.error, variant: "destructive" })
         return
       }
-      toast({ title: relation.messages.linkAdded, description: relation.messages.addedDescription(orderNo) })
+      toast({ title: relation.messages.linkAdded, description: relation.messages.addedDescription(normalizedOrderNo) })
       setAddingToType(null)
-      setNewLinkOrderNo("")
       router.refresh()
     })
   }
@@ -658,18 +654,10 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
   const selectedOrderNo = selectedItem?.orderNo ?? data.center.orderNo
   const selectedTitle = selectedItem?.title ?? data.center.title
 
-  const addLinkSuggestions = useMemo(() => {
-    const q = addLinkSearch.trim().toLowerCase()
-    if (!q || q.length < 1) return []
-    return availableOrders
-      .filter(
-        (o) =>
-          o.orderNo !== data.center.orderNo &&
-          !activeLinks.some((l) => getRelatedId(l, centerId) === o.id) &&
-          (o.orderNo.toLowerCase().includes(q) || o.title.toLowerCase().includes(q)),
-      )
-      .slice(0, 6)
-  }, [availableOrders, addLinkSearch, data.center.orderNo, activeLinks, centerId])
+  const excludeOrderIds = useMemo(() => 
+    activeLinks.map((l) => getRelatedId(l, centerId)),
+    [activeLinks, centerId]
+  )
 
   return (
     <div className="space-y-4">
@@ -721,27 +709,22 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
               <h2 className="mt-0.5 text-sm font-semibold text-zinc-950">{relation.header.title}</h2>
             </div>
             <div className="flex items-center gap-2">
-              {canWrite ? (
-                GROUP_CONFIGS.filter((cfg) => cfg.canAdd).map((cfg) => (
-                  <button
-                    className={cn(
-                      "flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition",
-                      addingToType === cfg.key
-                        ? cn(cfg.borderCls, cfg.bgCls, cfg.textCls)
-                        : "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50",
-                    )}
-                    key={cfg.key}
-                    onClick={() => {
-                      setAddingToType(addingToType === cfg.key ? null : (cfg.key as LinkType))
-                      setNewLinkOrderNo("")
-                    }}
-                    type="button"
-                  >
-                    {addingToType === cfg.key ? <Minus className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-                    {cfg.label}
-                  </button>
-                ))
-              ) : (
+                {canWrite ? (
+                  GROUP_CONFIGS.filter((cfg) => cfg.canAdd).map((cfg) => (
+                    <button
+                      className={cn(
+                        "flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition",
+                        "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50",
+                      )}
+                      key={cfg.key}
+                      onClick={() => setAddingToType(cfg.key as LinkType)}
+                      type="button"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {cfg.label}
+                    </button>
+                  ))
+                ) : (
                 <span className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-500">
                   {relation.header.readOnly}
                 </span>
@@ -868,75 +851,6 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
               </button>
             </div>
           </div>
-
-          {canWrite && addingToType ? (
-            <div className="flex flex-col gap-2 border-t border-zinc-100 bg-zinc-50 px-4 py-3 md:flex-row md:items-center">
-              <span className="shrink-0 text-xs font-semibold text-zinc-600">
-                {relation.addLink.suffix(GROUP_BY_KEY.get(addingToType)?.label ?? "")}
-              </span>
-              <div className="relative flex-1">
-                <Input
-                  autoFocus
-                  className="h-8 flex-1 rounded-lg border-zinc-200 bg-white text-xs"
-                  onChange={(event) => {
-                    setAddLinkSearch(event.target.value)
-                    setNewLinkOrderNo(event.target.value)
-                    setShowAddSuggestions(true)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") handleAddLink()
-                    if (event.key === "Escape") {
-                      setAddingToType(null)
-                      setNewLinkOrderNo("")
-                      setAddLinkSearch("")
-                    }
-                  }}
-                  placeholder={relation.addLink.placeholder}
-                  value={addLinkSearch}
-                />
-                {showAddSuggestions && addLinkSuggestions.length > 0 && (
-                  <div className="absolute top-full z-50 mt-1 w-full rounded-lg border border-zinc-200 bg-white shadow-lg">
-                    {addLinkSuggestions.map((order) => (
-                      <button
-                        key={order.id}
-                        className="w-full px-3 py-2 text-left hover:bg-zinc-50 border-b last:border-b-0 text-xs"
-                        onClick={() => {
-                          setNewLinkOrderNo(order.orderNo)
-                          setAddLinkSearch(order.orderNo)
-                          setShowAddSuggestions(false)
-                        }}
-                        type="button"
-                      >
-                        <span className="font-mono text-[11px] text-zinc-500">{order.orderNo}</span>
-                        <p className="truncate text-xs text-zinc-800">{order.title}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <Button
-                className="h-8 rounded-lg bg-indigo-600 px-3 text-xs text-white hover:bg-indigo-700"
-                disabled={!newLinkOrderNo.trim() || isPending}
-                onClick={handleAddLink}
-                size="sm"
-                type="button"
-              >
-                {relation.addLink.button}
-              </Button>
-              <button
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-white hover:text-zinc-600"
-                onClick={() => {
-                  setAddingToType(null)
-                  setNewLinkOrderNo("")
-                  setAddLinkSearch("")
-                  setShowAddSuggestions(false)
-                }}
-                type="button"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          ) : null}
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-zinc-100 bg-zinc-50 px-4 py-3">
             {GROUP_CONFIGS.map((cfg) => {
@@ -1139,6 +1053,19 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
           setPendingRemoveLink(null)
         }}
         linkInfo={pendingRemoveLink}
+      />
+
+      <AddLinkDialog
+        open={!!addingToType}
+        onOpenChange={(open) => {
+          if (!open) setAddingToType(null)
+        }}
+        onConfirm={handleAddLink}
+        linkType={addingToType}
+        availableOrders={availableOrders}
+        excludeOrderIds={excludeOrderIds}
+        centerOrderNo={data.center.orderNo}
+        isPending={isPending}
       />
     </div>
   )
