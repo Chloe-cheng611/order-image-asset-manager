@@ -1,7 +1,8 @@
 import type React from "react"
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Cormorant_Garamond, Manrope } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
+import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration"
 import { LocaleProvider } from "@/components/providers/locale-provider"
 import { Toaster } from "@/components/ui/toaster"
 import { getRequestLocale } from "@/lib/i18n/server"
@@ -20,10 +21,30 @@ const cormorant = Cormorant_Garamond({
   display: "swap",
 })
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  // Lets the fixed mobile nav extend into the iOS home-indicator area via env(safe-area-inset-bottom).
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0b18" },
+  ],
+}
+
 export const metadata: Metadata = {
   title: "Order Asset Manager",
   description: "Order linking and image asset curation workspace",
   generator: "v0.app",
+  applicationName: "Order Asset Manager",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Order Assets",
+  },
+  formatDetection: {
+    telephone: false,
+  },
   icons: {
     icon: [
       {
@@ -56,6 +77,7 @@ export default async function RootLayout({
         <LocaleProvider initialLocale={locale}>
           {children}
           <Toaster />
+          <ServiceWorkerRegistration />
           <Analytics />
         </LocaleProvider>
       </body>

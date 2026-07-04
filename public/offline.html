@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fafafa" />
+    <title>オフライン | Order Asset Manager</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
+          calc(16px + env(safe-area-inset-left));
+        box-sizing: border-box;
+        background: #fafafa;
+        color: #1f2024;
+        font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic",
+          "Noto Sans JP", sans-serif;
+        text-align: center;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 26rem;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        border: 1px solid #e4e4e7;
+        background: #ffffff;
+        margin-bottom: 20px;
+      }
+      h1 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: #0a0a0c;
+        margin: 0 0 8px;
+      }
+      p {
+        font-size: 0.9rem;
+        line-height: 1.7;
+        color: #52525b;
+        margin: 0 0 6px;
+      }
+      p[lang="en"] {
+        font-size: 0.8rem;
+        color: #71717a;
+      }
+      button {
+        margin-top: 24px;
+        min-height: 48px;
+        padding: 0 28px;
+        border: none;
+        border-radius: 12px;
+        background: #4f46e5;
+        color: #ffffff;
+        font-size: 0.95rem;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #4338ca;
+      }
+      button:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px #fafafa, 0 0 0 4px rgba(79, 70, 229, 0.32);
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0d0b18;
+          color: #e2e8f0;
+        }
+        .badge {
+          background: rgba(20, 18, 40, 0.9);
+          border-color: rgba(99, 102, 241, 0.2);
+        }
+        h1 {
+          color: #f8fafc;
+        }
+        p {
+          color: #94a3b8;
+        }
+        p[lang="en"] {
+          color: #64748b;
+        }
+        button:focus-visible {
+          box-shadow: 0 0 0 2px #0d0b18, 0 0 0 4px rgba(129, 140, 248, 0.44);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="badge" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h.01" />
+          <path d="M8.5 16.4a5 5 0 0 1 7 0" />
+          <path d="M5 12.9a10 10 0 0 1 5.2-2.7" />
+          <path d="M19 12.9a10 10 0 0 0-2.3-1.7" />
+          <path d="m2 2 20 20" />
+        </svg>
+      </span>
+      <h1>オフラインです</h1>
+      <p>ネットワークに接続できません。接続を確認してから、もう一度お試しください。</p>
+      <p lang="en">You appear to be offline. Check your connection and try again.</p>
+      <button type="button" onclick="location.reload()">再読み込み / Retry</button>
+    </main>
+  </body>
+</html>
