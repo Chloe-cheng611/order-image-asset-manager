@@ -98,9 +98,10 @@ export function AddLinkDialog({
       .slice(0, 8)
   }, [availableOrders, search, centerOrderNo, excludeOrderIds])
 
-  // Reset state when dialog opens/closes
+  // Reset form state each time the dialog opens (syncing with the `open` prop).
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSearch("")
       setSelectedOrder(null)
       // Focus input after a short delay for the animation

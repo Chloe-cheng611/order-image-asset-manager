@@ -98,9 +98,9 @@ export function LinkColumn({
               <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
               <h3 className="text-[13px] font-semibold text-zinc-700">{title}</h3>
             </div>
-            <p className="text-[11.5px] leading-4 text-zinc-400">{description}</p>
+            <p className="text-[11.5px] leading-4 text-zinc-500">{description}</p>
           </div>
-          <span className="shrink-0 text-[11px] text-zinc-400">
+          <span className="shrink-0 text-[11px] text-zinc-500">
             {isFiltered ? `${links.length}/${totalCount}` : totalCount}
           </span>
         </div>
@@ -154,8 +154,8 @@ export function LinkColumn({
                   aria-expanded={isExpanded}
                 >
                   <div className="flex items-center gap-1.5">
-                    {isExpanded ? <ChevronDown className="h-3.5 w-3.5 text-zinc-400" /> : <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />}
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">{group}</span>
+                    {isExpanded ? <ChevronDown className="h-3.5 w-3.5 text-zinc-500" /> : <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />}
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{group}</span>
                   </div>
                   <span className="text-[11px] text-zinc-300">{groupLinks.length}</span>
                 </button>
@@ -181,7 +181,7 @@ export function LinkColumn({
         {links.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-200 px-4 py-8 text-center">
             <Icon className="h-5 w-5 text-zinc-300" />
-            <p className="text-[13px] text-zinc-400">
+            <p className="text-[13px] text-zinc-500">
               {isFiltered ? messages.dashboard.connections.noMatches(title) : messages.dashboard.connections.noLinks(title)}
             </p>
           </div>

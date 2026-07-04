@@ -24,7 +24,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
       className={cn("flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5", className)}
       role="group"
     >
-      <Globe aria-hidden="true" className="ml-2 h-3.5 w-3.5 text-zinc-400" />
+      <Globe aria-hidden="true" className="ml-2 h-3.5 w-3.5 text-zinc-500" />
       {options.map((option) => {
         const isActive = option.value === locale
         return (

@@ -18,14 +18,15 @@ export default async function AuthPage() {
   }
 
   return (
-    <main className="ops-dashboard relative min-h-screen px-4 py-6 md:px-6 lg:px-8">
-      <div className="absolute right-6 top-6 z-50 lg:right-8 lg:top-8">
+    <main className="ops-dashboard relative min-h-screen px-4 pb-6 pt-16 md:px-6 lg:px-8 xl:pt-6">
+      <div className="absolute right-4 top-4 z-50 sm:right-6 sm:top-6 lg:right-8 lg:top-8">
         <LanguageSwitcher />
       </div>
 
       <div className="mx-auto grid min-h-[calc(100vh-3rem)] max-w-7xl gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <section className="relative flex flex-col justify-center lg:border-r border-slate-200/50 pr-4 lg:pr-12">
-          <div className="w-full max-w-xl mx-auto lg:mx-0 py-12 lg:py-0">
+        {/* Marketing copy — second on mobile so the demo CTA is reachable without scrolling */}
+        <section className="relative order-2 flex flex-col justify-center border-slate-200/50 pr-0 sm:pr-4 lg:border-r lg:pr-12 xl:order-none">
+          <div className="w-full max-w-xl mx-auto lg:mx-0 py-8 lg:py-0">
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-2.5 text-slate-500">
                 <div className="flex items-center gap-2">
@@ -66,7 +67,7 @@ export default async function AuthPage() {
               </dl>
             </div>
 
-            <div className="mt-16 space-y-8">
+            <div className="mt-10 space-y-8 lg:mt-16">
               {/* Feature 1 */}
               <div className="group flex gap-5">
                 <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--hairline)] bg-white text-[var(--ink-3)] transition-colors group-hover:border-[var(--ink-5)] group-hover:text-[var(--ink-1)]">
@@ -101,7 +102,7 @@ export default async function AuthPage() {
               </div>
             </div>
 
-            <div className="mt-16 border-t border-slate-100 pt-8">
+            <div className="mt-10 border-t border-slate-100 pt-8 lg:mt-16">
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                 <p className="text-xs leading-relaxed text-slate-500">
@@ -112,7 +113,7 @@ export default async function AuthPage() {
           </div>
         </section>
 
-        <section className="flex items-center justify-center">
+        <section className="order-1 flex items-center justify-center xl:order-none">
           <Suspense fallback={null}>
             <AuthPanel />
           </Suspense>

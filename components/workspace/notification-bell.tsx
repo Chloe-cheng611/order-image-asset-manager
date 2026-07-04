@@ -96,6 +96,8 @@ export function NotificationBell() {
           const result = await markAllNotificationsRead()
           if (result.success) {
             setUnreadCount(0)
+            // Keep the list in sync so the unread dots clear too, not just the badge.
+            setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })))
             router.refresh()
           }
         }
@@ -127,8 +129,8 @@ export function NotificationBell() {
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0">
-        <div className="flex flex-col max-h-[400px]">
-          <div className="border-b px-4 py-3 sticky top-0 bg-white">
+        <div className="flex max-h-[min(400px,70vh)] flex-col">
+          <div className="shrink-0 border-b px-4 py-3 bg-white">
             <h3 className="font-semibold text-sm">{notif.title}</h3>
           </div>
 
@@ -141,7 +143,7 @@ export function NotificationBell() {
               <p className="text-sm text-zinc-500">{notif.empty}</p>
             </div>
           ) : (
-            <ScrollArea className="flex-1">
+            <ScrollArea className="min-h-0 flex-1">
               <div className="divide-y">
                 {notifications.map((notification) => (
                   <Link

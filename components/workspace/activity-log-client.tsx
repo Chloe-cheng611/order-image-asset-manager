@@ -26,8 +26,10 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { SavedViewControls } from "@/components/workspace/saved-view-controls"
 import { useLocale } from "@/components/providers/locale-provider"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh"
 import { useToast } from "@/hooks/use-toast"
 import { createComment, exportActivityLogCsv } from "@/lib/actions"
@@ -193,29 +195,65 @@ function makeActivityHref(
 
 type JsonObj = Record<string, unknown>
 
+// Machine-only fields (UUIDs, storage paths, internal timestamps) that should
+// never surface in a human-facing diff.
+const HIDDEN_DIFF_KEYS = new Set([
+  "id",
+  "order_id",
+  "asset_id",
+  "tenant_id",
+  "storage_path",
+  "uploaded_by",
+  "reviewed_by",
+  "actor_user_id",
+  "entity_id",
+  "deleted_at",
+  "created_at",
+  "updated_at",
+])
+
+function humanizeKey(key: string) {
+  return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+function formatDiffValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—"
+  if (typeof value === "boolean") return value ? "✓" : "✗"
+  if (Array.isArray(value)) return value.length ? value.map(String).join(", ") : "—"
+  if (typeof value === "object") {
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return "—"
+    }
+  }
+  return String(value)
+}
+
 function BeforeAfterTable({ before, after, activity }: { before: unknown; after: unknown; activity: ActivityMessages }) {
   const isObj = (v: unknown): v is JsonObj => typeof v === "object" && v !== null && !Array.isArray(v)
 
   const b = isObj(before) ? before : {}
   const a = isObj(after) ? after : {}
-  const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])]
+  const fieldLabels = activity.beforeAfter.fieldLabels
+  const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => !HIDDEN_DIFF_KEYS.has(k))
   if (keys.length === 0) return null
 
   return (
-    <table className="w-full text-xs">
+    <table className="w-full table-fixed text-xs">
       <thead>
         <tr className="border-b border-zinc-100">
-          <th className="py-1.5 pr-3 text-left font-medium text-zinc-500">{activity.beforeAfter.item}</th>
-          <th className="py-1.5 pr-3 text-left font-medium text-zinc-500">{activity.beforeAfter.before}</th>
-          <th className="py-1.5 text-left font-medium text-zinc-500">{activity.beforeAfter.after}</th>
+          <th className="w-[34%] whitespace-nowrap py-1.5 pr-3 text-left font-medium text-zinc-500">{activity.beforeAfter.item}</th>
+          <th className="w-[33%] whitespace-nowrap py-1.5 pr-3 text-left font-medium text-zinc-500">{activity.beforeAfter.before}</th>
+          <th className="w-[33%] whitespace-nowrap py-1.5 text-left font-medium text-zinc-500">{activity.beforeAfter.after}</th>
         </tr>
       </thead>
       <tbody>
         {keys.map((k) => (
-          <tr key={k} className="border-b border-zinc-50 last:border-0">
-            <td className="py-1.5 pr-3 text-zinc-500">{k}</td>
-            <td className="py-1.5 pr-3 text-zinc-400 line-through">{String(b[k] ?? "—")}</td>
-            <td className="py-1.5 font-medium text-zinc-900">{String(a[k] ?? "—")}</td>
+          <tr key={k} className="border-b border-zinc-50 align-top last:border-0">
+            <td className="py-1.5 pr-3 text-zinc-500">{fieldLabels[k] ?? humanizeKey(k)}</td>
+            <td className="break-words py-1.5 pr-3 text-zinc-500 line-through">{formatDiffValue(b[k])}</td>
+            <td className="break-words py-1.5 font-medium text-zinc-900">{formatDiffValue(a[k])}</td>
           </tr>
         ))}
       </tbody>
@@ -231,12 +269,14 @@ function EntryDetailPanel({
   orderNo,
   activity,
   onClose,
+  showClose = true,
 }: {
   entry: AuditLogEntry
   orderId: string
   orderNo: string
   activity: ActivityMessages
   onClose: () => void
+  showClose?: boolean
 }) {
   const router = useRouter()
   const { toast } = useToast()
@@ -300,15 +340,18 @@ function EntryDetailPanel({
               {badge.label}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-zinc-400">{entry.type}</p>
+          <p className="mt-0.5 text-xs text-zinc-500">{entry.type}</p>
         </div>
-        <button
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-zinc-100"
-          onClick={onClose}
-          type="button"
-        >
-          <X className="h-3.5 w-3.5 text-zinc-400" />
-        </button>
+        {showClose && (
+          <button
+            aria-label={activity.detail.close ?? "Close"}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-zinc-100"
+            onClick={onClose}
+            type="button"
+          >
+            <X className="h-3.5 w-3.5 text-zinc-500" />
+          </button>
+        )}
       </div>
 
       {/* meta rows */}
@@ -317,7 +360,7 @@ function EntryDetailPanel({
         <dl className="space-y-1.5">
           {metaRows.map(([key, val]) => (
             <div key={key} className="flex items-start justify-between gap-3">
-              <dt className="shrink-0 text-xs text-zinc-400">{key}</dt>
+              <dt className="shrink-0 text-xs text-zinc-500">{key}</dt>
               <dd className="min-w-0 break-all text-right text-xs font-medium text-zinc-700">{val}</dd>
             </div>
           ))}
@@ -345,7 +388,7 @@ function EntryDetailPanel({
                 {(entry.actorName ?? "S").charAt(0)}
               </div>
               <span className="text-xs font-medium text-zinc-700">{entry.actorName ?? activity.detail.actorSystem}</span>
-              <span className="text-xs text-zinc-400">{fmtDateTime(entry.createdAt, activity)}</span>
+              <span className="text-xs text-zinc-500">{fmtDateTime(entry.createdAt, activity)}</span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">{entry.details}</p>
           </div>
@@ -412,10 +455,10 @@ function EntryDetailPanel({
               href={href}
             >
               <span className="flex items-center gap-2">
-                <NavIcon className="h-3.5 w-3.5 text-zinc-400" />
+                <NavIcon className="h-3.5 w-3.5 text-zinc-500" />
                 {label}
               </span>
-              <span className="flex items-center gap-1 text-zinc-400">
+              <span className="flex items-center gap-1 text-zinc-500">
                 {sub && <span className="max-w-28 truncate">{sub}</span>}
                 <ChevronRight className="h-3 w-3" />
               </span>
@@ -442,6 +485,8 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
   const activity = messages.workspace.activity
   const csv = messages.workspace.csv
   useRealtimeRefresh("audit_logs", `order_id=eq.${data.order.id}`)
+  // Phones show entry details in a bottom sheet driven directly by the selection.
+  const isMobile = useIsMobile()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [search, setSearch] = useState(initialQuery)
   const [actorName, setActorName] = useState(data.filters.actorName)
@@ -522,7 +567,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
       <div className="ops-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
             <Input
               className="h-9 rounded-lg border-zinc-200 pl-9 text-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-300"
               placeholder={activity.searchPlaceholder}
@@ -572,7 +617,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
             <label className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-zinc-500">{activity.filterBar.period}</span>
               <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600">
-                <Calendar className="h-3.5 w-3.5 text-zinc-400" />
+                <Calendar className="h-3.5 w-3.5 text-zinc-500" />
                 <input
                   className="w-28 bg-transparent outline-none"
                   onChange={(e) => setDateFrom(e.target.value)}
@@ -660,7 +705,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
       </div>
 
       {/* ── stats cards ────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
         {STATS.map(({ label, value }) => (
           <div key={label} className="ops-panel p-4">
             <p className="text-xs font-medium text-zinc-500">{label}</p>
@@ -688,7 +733,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
               <span
                 className={[
                   "rounded-full px-1.5 py-0.5 text-xs tabular-nums",
-                  tab === key ? "bg-indigo-100 text-indigo-600" : "bg-zinc-100 text-zinc-400",
+                  tab === key ? "bg-indigo-100 text-indigo-600" : "bg-zinc-100 text-zinc-500",
                 ].join(" ")}
               >
                 {tabCounts[key]}
@@ -698,18 +743,18 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
         </div>
 
         {/* body: timeline + detail panel */}
-        <div className="grid xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_22rem]">
           {/* timeline */}
           <div className="min-h-0 divide-y divide-zinc-50 border-r border-zinc-100">
             {grouped.length === 0 && (
-              <p className="px-4 py-12 text-center text-sm text-zinc-400">{activity.timeline.empty}</p>
+              <p className="px-4 py-12 text-center text-sm text-zinc-500">{activity.timeline.empty}</p>
             )}
 
             {grouped.map(([dateKey, dayEntries]) => (
               <div key={dateKey}>
                 <div className="sticky top-0 z-10 flex items-center justify-between bg-zinc-50/90 px-4 py-2 backdrop-blur-sm">
                   <span className="text-xs font-semibold text-zinc-500">{fmtDateGroup(dateKey, activity)}</span>
-                  <span className="text-xs text-zinc-400">{activity.itemsSuffix(dayEntries.length)}</span>
+                  <span className="text-xs text-zinc-500">{activity.itemsSuffix(dayEntries.length)}</span>
                 </div>
 
                 {dayEntries.map((entry) => {
@@ -728,7 +773,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                       type="button"
                       onClick={() => setSelectedId(isSelected ? null : entry.id)}
                     >
-                      <span className="mt-0.5 w-10 shrink-0 text-right text-xs tabular-nums text-zinc-400">
+                      <span className="mt-0.5 w-10 shrink-0 text-right text-xs tabular-nums text-zinc-500">
                         {fmtTime(entry.createdAt)}
                       </span>
 
@@ -743,7 +788,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                           {label}
                         </p>
                         {entry.details && (
-                          <p className="mt-0.5 truncate text-xs text-zinc-400">{entry.details}</p>
+                          <p className="mt-0.5 truncate text-xs text-zinc-500">{entry.details}</p>
                         )}
                       </div>
 
@@ -752,7 +797,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                           {entry.actorName ?? activity.detail.actorSystem}
                         </p>
                         {entry.entityType && (
-                          <p className="text-xs text-zinc-400">{entry.entityType}</p>
+                          <p className="text-xs text-zinc-500">{entry.entityType}</p>
                         )}
                       </div>
 
@@ -763,7 +808,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
                       )}
 
                       <span
-                        className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${badge.cls}`}
+                        className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium sm:inline-block ${badge.cls}`}
                       >
                         {badge.label}
                       </span>
@@ -788,8 +833,8 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
             )}
           </div>
 
-          {/* detail panel */}
-          <div className="xl:sticky xl:top-4 xl:max-h-[calc(100vh-8rem)] xl:self-start xl:overflow-y-auto">
+          {/* detail panel (md and up; phones use the bottom sheet below) */}
+          <div className="hidden md:block xl:sticky xl:top-4 xl:max-h-[calc(100vh-8rem)] xl:self-start xl:overflow-y-auto">
             {selectedEntry ? (
               <EntryDetailPanel
                 entry={selectedEntry}
@@ -801,14 +846,41 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
             ) : (
               <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100">
-                  <Eye className="h-5 w-5 text-zinc-400" />
+                  <Eye className="h-5 w-5 text-zinc-500" />
                 </div>
                 <p className="text-sm font-medium text-zinc-500">{activity.detailEmpty.title}</p>
-                <p className="text-xs text-zinc-400">{activity.detailEmpty.helper}</p>
+                <p className="text-xs text-zinc-500">{activity.detailEmpty.helper}</p>
               </div>
             )}
           </div>
         </div>
+
+        {/* Mobile: entry detail as a bottom sheet */}
+        <Sheet
+          onOpenChange={(open) => {
+            if (!open) setSelectedId(null)
+          }}
+          open={isMobile && Boolean(selectedEntry)}
+        >
+          <SheetContent
+            className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-xl p-0 pb-[env(safe-area-inset-bottom)]"
+            side="bottom"
+          >
+            <SheetTitle className="sr-only">
+              {selectedEntry ? getEventLabel(selectedEntry, activity) : activity.detailEmpty.title}
+            </SheetTitle>
+            {selectedEntry ? (
+              <EntryDetailPanel
+                entry={selectedEntry}
+                orderId={data.order.id}
+                orderNo={orderNo}
+                activity={activity}
+                onClose={() => setSelectedId(null)}
+                showClose={false}
+              />
+            ) : null}
+          </SheetContent>
+        </Sheet>
 
         {/* footer legend + audit */}
         <div className="border-t border-zinc-100 px-4 pb-4 pt-3">

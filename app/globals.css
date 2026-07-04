@@ -405,7 +405,7 @@
   }
 
   .ops-kicker {
-    color: var(--ink-5);
+    color: var(--ink-4);
     font-size: 0.66rem;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -610,5 +610,18 @@
   100% {
     background-color: transparent;
     border-color: rgba(226, 232, 240, 1);
+  }
+}
+
+/* Respect users who ask the OS to minimize motion. Neutralizes the looping
+   auth-page effects (ping/pulse/glow/shimmer) and all transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

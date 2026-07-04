@@ -13,3 +13,7 @@ Uses the five canonical mattpocock/skills labels; `wontfix` already exists in th
 ### Domain docs
 
 Single-context repo — one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Project-local UI/UX skill
+
+Use `.agents/skills/ui-ux-pro-max` for responsive UI, mobile portfolio/demo flows, design-system choices, accessibility checks, Tailwind/shadcn patterns, charts, colors, and typography. It vendors useful local-search data/scripts from `nextlevelbuilder/ui-ux-pro-max-skill`.

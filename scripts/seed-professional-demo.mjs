@@ -1321,6 +1321,17 @@ function buildCandidates(team, ordersByNo) {
   }))
 }
 
+// Rotating mention copy so the notification feed reads like real teammates,
+// not eight copies of the same sentence.
+const SUMMARY_COMMENT_TEMPLATES = [
+  (m, o) => `${m.name}, please confirm the ${o.channel} crop before the next review pass.`,
+  (m, o) => `${m.name}, the hero on ${o.no} still needs a tag cleanup — can you take a look?`,
+  (m, o) => `${m.name}, color on the ${o.channel} assets looks off; flagging for your review.`,
+  (m, o) => `${m.name}, ${o.no} is ready for sign-off once the variants are linked.`,
+  (m, o) => `${m.name}, two link candidates are pending on ${o.no} — your call on the match.`,
+  (m, o) => `${m.name}, copy deck updated; please re-check the ${o.channel} captions.`,
+]
+
 function buildComments(team, ordersByNo, assetsByOrderId, reviewsByAssetId, links) {
   const comments = []
   const authors = [team.manager, team.designer, team.reviewer, team.producer]
@@ -1329,13 +1340,14 @@ function buildComments(team, ordersByNo, assetsByOrderId, reviewsByAssetId, link
     const orderId = ordersByNo.get(order.no).id
     const author = authors[index % authors.length]
     const mention = authors[(index + 1) % authors.length]
+    const summaryTemplate = SUMMARY_COMMENT_TEMPLATES[index % SUMMARY_COMMENT_TEMPLATES.length]
     comments.push({
       id: stableUuid(`comment:order:${order.no}:summary`),
       order_id: orderId,
       entity_type: "order",
       entity_id: orderId,
       author_id: author.id,
-      content: `${mention.name}, please check the seeded ${order.channel} context before the next review pass.`,
+      content: summaryTemplate(mention, order),
       mention_ids: [mention.id],
       mention_text: [mention.name],
       rejection_reason_id: null,

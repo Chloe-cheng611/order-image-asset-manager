@@ -555,7 +555,7 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
               {/* Toolbar row */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--soft-divider)] px-5 py-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-5)]">{messages.dashboard.appName}</span>
+                  <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-4)]">{messages.dashboard.appName}</span>
                   <LanguageSwitcher className="hidden md:flex" />
                   <Select value={currentOrder.orderNo} onValueChange={(orderNo) => router.push(`/orders/${orderNo}`)}>
                     <SelectTrigger className="ops-focus-ring h-7 gap-1 rounded-full border border-[var(--hairline)] bg-white px-2.5 text-[11.5px] font-medium text-[var(--ink-2)] shadow-none">
@@ -576,10 +576,10 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-5)]" />
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-4)]" />
                     <Input
                       ref={searchInputRef}
-                      className="ops-focus-ring h-8 rounded-md border-[var(--hairline-strong)] bg-white pl-8 pr-3 text-[13px] placeholder:text-[var(--ink-5)]"
+                      className="ops-focus-ring h-8 rounded-md border-[var(--hairline-strong)] bg-white pl-8 pr-3 text-[13px] placeholder:text-[var(--ink-4)]"
                       placeholder={messages.dashboard.searchPlaceholder}
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
@@ -620,15 +620,15 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
                 />
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-mono text-[11.5px] text-[var(--ink-4)]">{currentOrder.orderNo}</span>
-                  <span className="text-[var(--ink-5)]">·</span>
+                  <span className="text-[var(--ink-4)]">·</span>
                   <span className="text-[12px] text-[var(--ink-4)]">
                     {messages.dashboard.createdPrefix} {currentOrder.createdDate}
                   </span>
-                  <span className="text-[var(--ink-5)]">·</span>
+                  <span className="text-[var(--ink-4)]">·</span>
                   <span className="text-[12px] text-[var(--ink-4)]">
                     {messages.dashboard.updatedPrefix} {currentOrder.updatedDate}
                   </span>
-                  <span className="text-[var(--ink-5)]">·</span>
+                  <span className="text-[var(--ink-4)]">·</span>
                   <span className={cn(
                     "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
                     resolvedAssetStatus === "ready" ? "border-emerald-200/70 bg-emerald-50 text-emerald-700" :
@@ -638,7 +638,7 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
                     <ImageIcon className="h-2.5 w-2.5" />
                     {messages.dashboard.panels.assets.readinessLabels[resolvedAssetStatus]}
                   </span>
-                  <span className="text-[var(--ink-5)]">·</span>
+                  <span className="text-[var(--ink-4)]">·</span>
                   <span className="text-[12px] text-[var(--ink-4)]">
                     {messages.dashboard.heroDescription}
                   </span>
@@ -650,7 +650,7 @@ export function ImageAssetManagement({ initialData, userEmail }: ImageAssetManag
               <section id="connections" className="ops-panel overflow-hidden">
                 <div className="flex items-center justify-between border-b border-[var(--soft-divider)] px-5 py-3">
                   <h2 className="text-[13px] font-semibold text-[var(--ink-1)]">{messages.dashboard.connections.title}</h2>
-                  <span className="text-[11.5px] text-[var(--ink-5)] tabular-nums">
+                  <span className="text-[11.5px] text-[var(--ink-4)] tabular-nums">
                     {totalLinks}
                   </span>
                 </div>

@@ -100,7 +100,7 @@ export function AuthPanel() {
       <div className="absolute -inset-1 -z-10 animate-pulse rounded-[2rem] bg-gradient-to-b from-indigo-500/20 to-violet-500/20 opacity-50 blur-xl transition-all duration-1000" />
 
       <section className="ops-panel relative overflow-hidden rounded-[1.75rem] border border-white/40 bg-white/70 shadow-2xl backdrop-blur-2xl transition-all duration-300 hover:-translate-y-1 hover:shadow-indigo-500/15">
-        <div className="border-b border-slate-100 px-6 py-8 md:px-8 md:py-10">
+        <div className="border-b border-slate-100 px-5 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="mb-4 inline-flex animate-in fade-in slide-in-from-bottom-2 duration-500 items-center gap-1.5 rounded-full border border-indigo-200/50 bg-indigo-50/50 px-2.5 py-1 text-[0.65rem] font-bold tracking-widest text-indigo-600 uppercase">
@@ -110,7 +110,7 @@ export function AuthPanel() {
                 </span>
                 {messages.auth.panel.secureLogin}
               </div>
-              <h2 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl animate-in fade-in slide-in-from-bottom-3 duration-700 delay-100 fill-mode-both">{messages.auth.panel.title}</h2>
+              <h2 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-4xl animate-in fade-in slide-in-from-bottom-3 duration-700 delay-100 fill-mode-both">{messages.auth.panel.title}</h2>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-500 animate-in fade-in slide-in-from-bottom-3 duration-700 delay-150 fill-mode-both">
                 {messages.auth.panel.description}
               </p>
@@ -121,7 +121,7 @@ export function AuthPanel() {
           </div>
         </div>
 
-        <div className="space-y-6 px-6 py-8 md:px-8 md:py-8 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200 fill-mode-both">
+        <div className="space-y-6 px-5 py-6 sm:px-6 sm:py-8 md:px-8 md:py-8 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200 fill-mode-both">
           {friendlyCallbackMessage ? (
             <Alert className="rounded-2xl border-slate-200 bg-slate-50/50 backdrop-blur-sm">
               <AlertTitle>{messages.auth.panel.alerts.authUpdate}</AlertTitle>

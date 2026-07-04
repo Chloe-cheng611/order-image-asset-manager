@@ -23,8 +23,10 @@ import {
 import { AssetUploadDialog } from "@/components/assets/asset-upload-dialog"
 import { SavedViewControls } from "@/components/workspace/saved-view-controls"
 import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { useLocale } from "@/components/providers/locale-provider"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useToast } from "@/hooks/use-toast"
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh"
 import { batchUpdateImageAssets, exportAssetStudioCsv, setHeroImage, updateImageAssetMeta } from "@/lib/actions"
@@ -151,7 +153,8 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
         />
         {prev && (
           <button
-            className="absolute left-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/60"
+            aria-label={studio.a11y.prevImage}
+            className="absolute left-2 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/60"
             onClick={() => onNavigate(prev.id)}
             type="button"
           >
@@ -160,7 +163,8 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
         )}
         {next && (
           <button
-            className="absolute right-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/60"
+            aria-label={studio.a11y.nextImage}
+            className="absolute right-2 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/60"
             onClick={() => onNavigate(next.id)}
             type="button"
           >
@@ -178,7 +182,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
       <div className="flex items-start justify-between gap-3 border-b border-[var(--soft-divider)] px-4 py-3">
         <div className="min-w-0">
           <p className="truncate text-[13px] font-semibold text-[var(--ink-1)]">{asset.filename}</p>
-          <p className="mt-0.5 text-[11px] text-[var(--ink-5)] tabular-nums">
+          <p className="mt-0.5 text-[11px] text-[var(--ink-4)] tabular-nums">
             {(asset.mimeType ?? "image/jpeg").split("/")[1]?.toUpperCase()} · {fmtBytes(asset.fileSizeBytes)} ·{" "}
             {fmtDate(asset.uploadedAt || asset.uploadDate)}
           </p>
@@ -250,7 +254,8 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
                   >
                     {tag}
                     <button
-                      className="text-[var(--ink-5)] hover:text-[var(--ink-1)]"
+                      aria-label={studio.a11y.removeTag(tag)}
+                      className="-mr-0.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--ink-4)] hover:bg-[var(--hairline)] hover:text-[var(--ink-1)]"
                       onClick={(e) => {
                         e.stopPropagation()
                         setTags(tags.filter((t) => t !== tag))
@@ -263,7 +268,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
                 ))}
                 <input
                   ref={tagInputRef}
-                  className="min-w-[100px] flex-1 bg-transparent text-xs outline-none placeholder:text-[var(--ink-5)]"
+                  className="min-w-[100px] flex-1 bg-transparent text-xs outline-none placeholder:text-[var(--ink-4)]"
                   disabled={isPending}
                   onChange={(e) => setTagInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -380,7 +385,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
               { label: detail.metaRows.reviewedBy, value: asset.reviewedBy ?? "—" },
             ].map(({ label, value }) => (
               <div key={label} className="flex items-start justify-between gap-4 py-1 text-sm">
-                <span className="shrink-0 text-zinc-400">{label}</span>
+                <span className="shrink-0 text-zinc-500">{label}</span>
                 <span className="break-all text-right text-xs font-medium text-zinc-800">{value}</span>
               </div>
             ))}
@@ -402,7 +407,7 @@ function AssetDetailPanel({ asset, auditLogs, allAssets, orderNo, studio, onNavi
                       <p className="truncate text-xs font-semibold text-zinc-800">
                         {entry.eventName ?? entry.type}
                       </p>
-                      <span className="shrink-0 text-[10px] text-zinc-400">{entry.timestamp}</span>
+                      <span className="shrink-0 text-[10px] text-zinc-500">{entry.timestamp}</span>
                     </div>
                     {entry.details && <p className="mt-1 text-xs leading-5 text-zinc-500">{entry.details}</p>}
                   </div>
@@ -441,6 +446,10 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
   const [assetAuditLogs, setAssetAuditLogs] = useState<AuditLogEntry[]>(data.assetAuditLogs)
   const [selectedId, setSelectedId] = useState<string | null>(data.assets[0]?.id ?? null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  // On phones the detail panel lives in a bottom sheet, opened explicitly per tap
+  // (selectedId alone defaults to the first asset, which must not auto-open the sheet).
+  const isMobile = useIsMobile()
+  const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false)
   const [filter, setFilter] = useState<FilterKey>("all")
   const [batchRole, setBatchRole] = useState<AssetRole>("detail")
   const [batchTagInput, setBatchTagInput] = useState("")
@@ -586,7 +595,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
   ]
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       {/* ── LEFT COLUMN ── */}
       <div className="space-y-4">
         <div className="ops-panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
@@ -617,30 +626,30 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
         </div>
 
         {/* Stats bar */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
           <div className="ops-panel px-3.5 py-3">
             <p className="ops-kicker">{studio.stats.totalAssets}</p>
             <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--ink-1)] tabular-nums">{stats.total}</p>
-            <p className="text-[11px] text-[var(--ink-5)]">{studio.stats.filesUnit}</p>
+            <p className="text-[11px] text-[var(--ink-4)]">{studio.stats.filesUnit}</p>
           </div>
           <div className="ops-panel px-3.5 py-3">
             <p className="ops-kicker">{studio.stats.heroAssigned}</p>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--ink-1)] tabular-nums">{stats.hero} <span className="text-[var(--ink-5)]">/ 1</span></p>
-            <p className="text-[11px] text-[var(--ink-5)]">{studio.stats.heroNote}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--ink-1)] tabular-nums">{stats.hero} <span className="text-[var(--ink-4)]">/ 1</span></p>
+            <p className="text-[11px] text-[var(--ink-4)]">{studio.stats.heroNote}</p>
           </div>
           <div className="ops-panel px-3.5 py-3">
             <p className="ops-kicker">{studio.stats.pending}</p>
             <p className={cn("mt-2 text-2xl font-semibold tracking-tight tabular-nums", stats.pending > 0 ? "text-amber-700" : "text-[var(--ink-1)]")}>
               {stats.pending}
             </p>
-            <p className="text-[11px] text-[var(--ink-5)]">{studio.stats.items}</p>
+            <p className="text-[11px] text-[var(--ink-4)]">{studio.stats.items}</p>
           </div>
           <div className="ops-panel px-3.5 py-3">
             <p className="ops-kicker">{studio.stats.rejected}</p>
             <p className={cn("mt-2 text-2xl font-semibold tracking-tight tabular-nums", stats.rejected > 0 ? "text-rose-600" : "text-[var(--ink-1)]")}>
               {stats.rejected}
             </p>
-            <p className="text-[11px] text-[var(--ink-5)]">{studio.stats.items}</p>
+            <p className="text-[11px] text-[var(--ink-4)]">{studio.stats.items}</p>
           </div>
           <div className={cn("ops-panel px-3.5 py-3", alertCount > 0 && "border-amber-200 bg-amber-50/60")}>
             <p className={cn("ops-kicker", alertCount > 0 && "text-amber-700")}>{studio.stats.alerts}</p>
@@ -653,7 +662,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
               {alertCount > 0 && <AlertTriangle className="h-4 w-4" strokeWidth={2} />}
               {alertCount}
             </p>
-            <p className={cn("text-[11px]", alertCount > 0 ? "text-amber-700/80" : "text-[var(--ink-5)]")}>{studio.stats.requiresAttention}</p>
+            <p className={cn("text-[11px]", alertCount > 0 ? "text-amber-700/80" : "text-[var(--ink-4)]")}>{studio.stats.requiresAttention}</p>
           </div>
         </div>
 
@@ -661,12 +670,12 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
         <div className="ops-panel overflow-hidden">
           {/* Filter tabs + upload button */}
           <div className="flex items-center border-b border-[var(--soft-divider)]">
-            <div className="flex flex-1 items-end">
+            <div className="flex min-w-0 flex-1 items-end overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {filterTabs.map(({ key, label, count }) => (
                 <button
                   key={key}
                   className={cn(
-                    "-mb-px px-4 py-2.5 text-[13px] font-medium transition-colors",
+                    "-mb-px shrink-0 whitespace-nowrap px-3.5 py-2.5 text-[13px] font-medium transition-colors sm:px-4",
                     filter === key
                       ? "border-b-2 border-[var(--ink-1)] text-[var(--ink-1)]"
                       : "border-b-2 border-transparent text-[var(--ink-4)] hover:text-[var(--ink-1)]",
@@ -678,7 +687,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                   <span
                     className={cn(
                       "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                      filter === key ? "bg-[var(--secondary)] text-[var(--ink-2)]" : "bg-[var(--secondary)] text-[var(--ink-5)]",
+                      filter === key ? "bg-[var(--secondary)] text-[var(--ink-2)]" : "bg-[var(--secondary)] text-[var(--ink-4)]",
                     )}
                   >
                     {count}
@@ -773,7 +782,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
           )}
 
           {/* Asset grid */}
-          <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
             {filteredAssets.map((asset) => {
               const reviewBadgeLabel = detailBadges[asset.reviewStatus] ?? detailBadges.pending
               const reviewBadgeCl = reviewBadgeCls[asset.reviewStatus] ?? reviewBadgeCls.pending
@@ -789,15 +798,21 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                       ? "border-[rgba(79,70,229,0.4)] shadow-[0_0_0_3px_rgba(79,70,229,0.1)]"
                       : "border-[var(--hairline)] hover:border-[var(--hairline-strong)]",
                   )}
-                  onClick={() => setSelectedId(asset.id)}
+                  onClick={() => {
+                    setSelectedId(asset.id)
+                    if (isMobile) setIsMobileDetailOpen(true)
+                  }}
                 >
                   {/* Checkbox */}
                   <button
+                    aria-label={studio.a11y.selectAsset(asset.filename)}
+                    aria-pressed={isChecked}
                     className={cn(
-                      "absolute left-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded border bg-white transition",
+                      // Always visible on touch viewports (no hover); hover-revealed from lg up.
+                      "absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded border bg-white transition lg:h-5 lg:w-5",
                       isChecked
                         ? "border-[var(--accent)] bg-[var(--accent)]"
-                        : "border-[var(--hairline-strong)] opacity-0 group-hover:opacity-100",
+                        : "border-[var(--hairline-strong)] lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100",
                     )}
                     onClick={(e) => toggleCheck(asset.id, e)}
                     type="button"
@@ -836,24 +851,33 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
                       </span>
                     </div>
                     {asset.fileSizeBytes && (
-                      <p className="mt-1 text-[10px] text-[var(--ink-5)] tabular-nums">{fmtBytes(asset.fileSizeBytes)}</p>
+                      <p className="mt-1 text-[10px] text-[var(--ink-4)] tabular-nums">{fmtBytes(asset.fileSizeBytes)}</p>
                     )}
                   </div>
                 </div>
               )
             })}
 
-            {/* Upload dropzone */}
-            <div className="flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--secondary)]/60 p-3 text-center transition hover:border-[var(--ink-5)] hover:bg-[var(--secondary)]">
-              <Upload className="mb-2 h-5 w-5 text-[var(--ink-5)]" strokeWidth={1.5} />
-              <p className="text-[11px] leading-tight text-[var(--ink-4)]">{studio.grid.dropzone}</p>
-              <p className="mt-1 text-[10px] text-[var(--ink-5)]">{studio.grid.dropzoneHint}</p>
-            </div>
+            {/* Upload tile — real trigger that opens the upload dialog */}
+            <AssetUploadDialog
+              orderId={data.order.id}
+              onUploaded={handleUploaded}
+              trigger={
+                <button
+                  className="ops-focus-ring flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--secondary)]/60 p-3 text-center transition hover:border-[var(--ink-4)] hover:bg-[var(--secondary)]"
+                  type="button"
+                >
+                  <Upload className="mb-2 h-5 w-5 text-[var(--ink-4)]" strokeWidth={1.5} />
+                  <p className="text-[11px] leading-tight text-[var(--ink-4)]">{studio.grid.dropzone}</p>
+                  <p className="mt-1 text-[10px] text-[var(--ink-4)]">{studio.grid.dropzoneHint}</p>
+                </button>
+              }
+            />
 
             {/* Empty filter state */}
             {filteredAssets.length === 0 && filter !== "all" && (
               <div className="col-span-full flex flex-col items-center justify-center py-12 text-center">
-                <ImageIcon className="mb-2 h-8 w-8 text-[var(--ink-5)]" strokeWidth={1.5} />
+                <ImageIcon className="mb-2 h-8 w-8 text-[var(--ink-4)]" strokeWidth={1.5} />
                 <p className="text-sm text-[var(--ink-4)]">{studio.grid.empty}</p>
               </div>
             )}
@@ -861,14 +885,14 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
 
           {/* Footer hint */}
           <div className="flex items-center gap-2 border-t border-[var(--soft-divider)] bg-[var(--secondary)]/50 px-4 py-2.5">
-            <Info className="h-3.5 w-3.5 shrink-0 text-[var(--ink-5)]" strokeWidth={1.75} />
+            <Info className="h-3.5 w-3.5 shrink-0 text-[var(--ink-4)]" strokeWidth={1.75} />
             <p className="text-xs text-[var(--ink-4)]">{studio.heroRecommendation}</p>
           </div>
         </div>
       </div>
 
-      {/* ── RIGHT PANEL ── */}
-      <aside className="xl:sticky xl:top-4 xl:self-start">
+      {/* ── RIGHT PANEL (md and up; phones use the bottom sheet below) ── */}
+      <aside className="hidden md:block xl:sticky xl:top-4 xl:self-start">
         {selectedAsset ? (
           <AssetDetailPanel
             key={selectedAsset.id}
@@ -882,12 +906,68 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
           />
         ) : (
           <div className="ops-panel flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
-            <ImageIcon className="h-10 w-10 text-[var(--ink-5)]" strokeWidth={1.5} />
+            <ImageIcon className="h-10 w-10 text-[var(--ink-4)]" strokeWidth={1.5} />
             <p className="text-sm font-medium text-[var(--ink-2)]">{studio.emptyDetail.title}</p>
             <p className="text-xs leading-5 text-[var(--ink-4)]">{studio.emptyDetail.helper}</p>
           </div>
         )}
       </aside>
+
+      {/* Mobile: asset detail as a bottom sheet */}
+      <Sheet onOpenChange={setIsMobileDetailOpen} open={isMobile && isMobileDetailOpen && Boolean(selectedAsset)}>
+        <SheetContent
+          className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-xl p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+          side="bottom"
+        >
+          <SheetTitle className="sr-only">{selectedAsset?.filename ?? studio.emptyDetail.title}</SheetTitle>
+          {selectedAsset ? (
+            <AssetDetailPanel
+              key={selectedAsset.id}
+              allAssets={filteredAssets}
+              asset={selectedAsset}
+              auditLogs={selectedAssetLogs}
+              orderNo={data.order.orderNo}
+              studio={studio}
+              onNavigate={setSelectedId}
+              onUpdated={handleUpdated}
+            />
+          ) : null}
+        </SheetContent>
+      </Sheet>
+
+      {/* Mobile: sticky batch bar above the bottom nav once a selection exists */}
+      {selectedIds.size > 0 && (
+        <div
+          className="fixed inset-x-0 z-40 px-4 lg:hidden"
+          style={{ bottom: "calc(4.5rem + env(safe-area-inset-bottom))" }}
+        >
+          <div className="mx-auto flex max-w-xl items-center gap-2 rounded-xl border border-[var(--hairline-strong)] bg-white px-3 py-2 shadow-[0_8px_24px_rgba(15,17,22,0.12)]">
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink-1)]">
+              <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+              {studio.batch.selectedCount(selectedIds.size)}
+            </span>
+            <button
+              className="ops-focus-ring flex h-9 items-center gap-1 rounded-md px-2 text-xs text-[var(--ink-4)] transition active:bg-[var(--secondary)]"
+              disabled={isBatchPending}
+              onClick={() => setSelectedIds(new Set())}
+              type="button"
+            >
+              <X className="h-3 w-3" />
+              {studio.batch.clear}
+            </button>
+            <Button
+              className="ml-auto h-9 rounded-md bg-[var(--ink-1)] px-3 text-xs text-white shadow-none hover:bg-black"
+              disabled={isBatchPending}
+              onClick={() => handleBatchUpdate("review")}
+              size="sm"
+              type="button"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {studio.batch.sendToReview}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

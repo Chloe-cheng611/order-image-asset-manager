@@ -391,7 +391,7 @@ function RelationNodeCard({
           "absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md border transition",
           isSelected
             ? cn(cfg.borderCls, cfg.bgCls, cfg.textCls)
-            : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-300 hover:text-zinc-600",
+            : "border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:text-zinc-600",
         )}
         onClick={(event) => {
           event.preventDefault()
@@ -438,7 +438,7 @@ function DetailRows({ rows }: { rows: Array<{ label: string; value: string | num
     <div className="divide-y divide-zinc-50 px-4">
       {rows.map(({ label, value }) => (
         <div key={label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-          <span className="text-zinc-400">{label}</span>
+          <span className="text-zinc-500">{label}</span>
           <span className="truncate text-right font-medium text-zinc-800">{value ?? "—"}</span>
         </div>
       ))}
@@ -476,11 +476,26 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const canvasRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const detailRef = useRef<HTMLElement>(null)
   const [pendingRemoveLink, setPendingRemoveLink] = useState<{
     id: string
     orderNo: string
     title: string
   } | null>(null)
+
+  // Toggle node selection. On stacked layouts (below xl) the detail panel sits
+  // below the graph, so bring it into view to give the tap visible feedback.
+  const handleSelectItem = (key: string) => {
+    setSelectedItemKey((prev) => {
+      const nextKey = prev === key ? null : key
+      if (nextKey && typeof window !== "undefined" && window.matchMedia("(max-width: 1279px)").matches) {
+        requestAnimationFrame(() => {
+          detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+        })
+      }
+      return nextKey
+    })
+  }
 
   useEffect(() => {
     const el = containerRef.current
@@ -663,7 +678,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
     <div className="space-y-4">
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
           <Input
             className="h-9 rounded-lg border-zinc-200 pl-8 text-sm"
             onChange={(event) => setSearch(event.target.value)}
@@ -694,14 +709,14 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
               </div>
               <div className="min-w-0">
                 <p className="truncate text-[11px] font-semibold text-zinc-500">{label}</p>
-                <p className={cn("mt-0.5 text-2xl font-semibold", count > 0 ? cfg?.textCls : "text-zinc-400")}>{count}</p>
+                <p className={cn("mt-0.5 text-2xl font-semibold", count > 0 ? cfg?.textCls : "text-zinc-500")}>{count}</p>
               </div>
             </div>
           )
         })}
       </div>
 
-      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="ops-panel overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3">
             <div>
@@ -732,7 +747,44 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
             </div>
           </div>
 
-          <div className="relative overflow-hidden" ref={containerRef} style={{ height: 560 }}>
+          {/* Mobile: grouped relation lists — the pan/zoom canvas stays md+ */}
+          <div className="space-y-4 p-4 md:hidden">
+            {groups.map(({ cfg, total, filteredItems }) => {
+              const Icon = cfg.icon
+
+              return (
+                <div key={cfg.key}>
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className={cn("flex h-6 w-6 items-center justify-center rounded-md", cfg.bgCls, cfg.textCls)}>
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
+                    <span className={cn("text-xs font-semibold", cfg.textCls)}>{cfg.label}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", cfg.badgeCls)}>
+                      {normalizedSearch ? `${filteredItems.length}/${total}` : total}
+                    </span>
+                  </div>
+                  {filteredItems.length === 0 ? (
+                    <EmptyGroup cfg={cfg} relation={relation} />
+                  ) : (
+                    <div className="space-y-2">
+                      {filteredItems.map((item) => (
+                        <RelationNodeCard
+                          key={item.key}
+                          cfg={cfg}
+                          isSelected={selectedItemKey === item.key}
+                          item={item}
+                          onSelect={() => handleSelectItem(item.key)}
+                          relation={relation}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="relative hidden overflow-hidden md:block" ref={containerRef} style={{ height: 560 }}>
             <div
               ref={canvasRef}
               className="absolute left-0 top-0 bg-white"
@@ -792,7 +844,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
                               isSelected={selectedItemKey === item.key}
                               item={item}
                               relation={relation}
-                              onSelect={() => setSelectedItemKey(selectedItemKey === item.key ? null : item.key)}
+                              onSelect={() => handleSelectItem(item.key)}
                             />
                           </div>
                         )
@@ -822,7 +874,8 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
 
             <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-zinc-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
               <button
-                className="p-1 hover:bg-zinc-100 rounded"
+                aria-label={relation.a11y.zoomIn}
+                className="flex h-7 w-7 items-center justify-center rounded hover:bg-zinc-100"
                 onClick={() => setZoom((z) => Math.min(2, z + 0.15))}
                 type="button"
               >
@@ -832,7 +885,8 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
                 {Math.round(zoom * 100)}%
               </span>
               <button
-                className="p-1 hover:bg-zinc-100 rounded"
+                aria-label={relation.a11y.zoomOut}
+                className="flex h-7 w-7 items-center justify-center rounded hover:bg-zinc-100"
                 onClick={() => setZoom((z) => Math.max(0.4, z - 0.15))}
                 type="button"
               >
@@ -840,7 +894,8 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
               </button>
               <div className="mx-1 h-4 w-px bg-zinc-200" />
               <button
-                className="p-1 hover:bg-zinc-100 rounded"
+                aria-label={relation.a11y.resetView}
+                className="flex h-7 w-7 items-center justify-center rounded hover:bg-zinc-100"
                 onClick={() => {
                   setZoom(1)
                   setPan({ x: 0, y: 0 })
@@ -852,7 +907,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-zinc-100 bg-zinc-50 px-4 py-3">
+          <div className="hidden flex-wrap items-center gap-x-5 gap-y-2 border-t border-zinc-100 bg-zinc-50 px-4 py-3 md:flex">
             {GROUP_CONFIGS.map((cfg) => {
               const Icon = cfg.icon
 
@@ -869,7 +924,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
           </div>
         </section>
 
-        <aside className="space-y-4 2xl:sticky 2xl:top-4 2xl:self-start">
+        <aside ref={detailRef} className="scroll-mt-4 space-y-4 xl:sticky xl:top-4 xl:self-start">
           <section className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
               <p className="ops-kicker">{selectedItem ? relation.quickActions.selectedNode : relation.quickActions.orderSummary}</p>
@@ -908,7 +963,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
 
                 {selectedItem.candidate ? (
                   <div className="border-t border-zinc-100 px-4 py-3">
-                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{relation.quickActions.candidateReason}</p>
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{relation.quickActions.candidateReason}</p>
                     <p className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2 text-xs leading-5 text-zinc-600">
                       {selectedItem.candidate.reason}
                     </p>
@@ -916,33 +971,33 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
                 ) : null}
 
                 <div className="border-t border-zinc-100 px-4 py-3">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{relation.quickActions.title}</p>
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{relation.quickActions.title}</p>
                   <div className="grid gap-1.5">
                     <Link
                       className="flex h-8 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-600 transition hover:bg-zinc-50"
                       href={`/orders/${selectedOrderNo}`}
                     >
-                      <Layers className="h-3.5 w-3.5 text-zinc-400" />
+                      <Layers className="h-3.5 w-3.5 text-zinc-500" />
                       {relation.quickActions.openWorkbench}
                     </Link>
                     <Link
                       className="flex h-8 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-600 transition hover:bg-zinc-50"
                       href={`/orders/${selectedOrderNo}/studio`}
                     >
-                      <ImageIcon className="h-3.5 w-3.5 text-zinc-400" />
+                      <ImageIcon className="h-3.5 w-3.5 text-zinc-500" />
                       {relation.quickActions.openStudio}
                     </Link>
                     <Link
                       className="flex h-8 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-600 transition hover:bg-zinc-50"
                       href={`/orders/${selectedOrderNo}/review`}
                     >
-                      <ClipboardList className="h-3.5 w-3.5 text-zinc-400" />
+                      <ClipboardList className="h-3.5 w-3.5 text-zinc-500" />
                       {relation.quickActions.openReview}
                     </Link>
 
                     {selectedItem.kind === "link" && selectedItem.link && selectedConfig?.canRemove ? (
                       <button
-                        className="flex h-8 items-center gap-2 rounded-lg border border-rose-100 bg-rose-50 px-3 text-xs text-rose-600 transition hover:bg-rose-100 disabled:opacity-45"
+                        className="flex h-10 items-center gap-2 rounded-lg border border-rose-100 bg-rose-50 px-3 text-xs text-rose-600 transition hover:bg-rose-100 disabled:opacity-45 lg:h-8"
                         disabled={isPending || !canWrite}
                         onClick={() =>
                           setPendingRemoveLink({
@@ -961,7 +1016,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
                     {selectedItem.kind === "candidate" && selectedItem.candidate ? (
                       <div className="grid grid-cols-3 gap-1.5">
                         <Button
-                          className="h-8 rounded-lg border-emerald-200 bg-emerald-50 px-2 text-[11px] text-emerald-700 shadow-none hover:bg-emerald-100 disabled:opacity-45"
+                          className="h-10 rounded-lg border-emerald-200 bg-emerald-50 px-2 text-[11px] text-emerald-700 shadow-none hover:bg-emerald-100 disabled:opacity-45 lg:h-8"
                           disabled={isPending || !canWrite}
                           onClick={() => handleResolveCandidate(selectedItem.candidate!, "accepted")}
                           size="sm"
@@ -972,7 +1027,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
                           {relation.quickActions.accept}
                         </Button>
                         <Button
-                          className="h-8 rounded-lg border-rose-100 bg-rose-50 px-2 text-[11px] text-rose-600 shadow-none hover:bg-rose-100 disabled:opacity-45"
+                          className="h-10 rounded-lg border-rose-100 bg-rose-50 px-2 text-[11px] text-rose-600 shadow-none hover:bg-rose-100 disabled:opacity-45 lg:h-8"
                           disabled={isPending || !canWrite}
                           onClick={() => handleResolveCandidate(selectedItem.candidate!, "rejected")}
                           size="sm"
@@ -982,7 +1037,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
                           {relation.quickActions.reject}
                         </Button>
                         <Button
-                          className="h-8 rounded-lg border-zinc-200 bg-white px-2 text-[11px] text-zinc-500 shadow-none hover:bg-zinc-50 disabled:opacity-45"
+                          className="h-10 rounded-lg border-zinc-200 bg-white px-2 text-[11px] text-zinc-500 shadow-none hover:bg-zinc-50 disabled:opacity-45 lg:h-8"
                           disabled={isPending || !canWrite}
                           onClick={() => handleResolveCandidate(selectedItem.candidate!, "dismissed")}
                           size="sm"
@@ -1000,7 +1055,6 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
               <>
                 <DetailRows
                   rows={[
-                    { label: relation.quickActions.relationshipType, value: data.center.orderNo },
                     {
                       label: relation.quickActions.statusOrConfidence,
                       value: relation.reviewStatus[data.center.status as keyof typeof relation.reviewStatus] ?? data.center.status,
@@ -1032,7 +1086,7 @@ export function RelationMapClient({ data, userRole, availableOrders }: RelationM
                   key={href}
                 >
                   <span className="flex items-center gap-2">
-                    <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                    <Icon className="h-3.5 w-3.5 text-zinc-500" />
                     {label}
                   </span>
                   <ExternalLink className="h-3 w-3 text-zinc-300" />

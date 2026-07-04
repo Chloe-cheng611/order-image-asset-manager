@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { getCurrentUser } from "@/lib/auth"
 import { getWorkbenchData } from "@/lib/actions"
+import { getActivityEventKey } from "@/lib/activity-events"
 import { getMessages, type Messages } from "@/lib/i18n/messages"
 import { getRequestLocale } from "@/lib/i18n/server"
 import { cn } from "@/lib/utils"
@@ -78,6 +79,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
   const locale = await getRequestLocale()
   const messages = getMessages(locale)
   const workbench = messages.workspace.workbench
+  const activityLabels = messages.workspace.activity.eventLabels
 
   if (!user) redirect("/auth")
 
@@ -87,7 +89,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
   const data = await getWorkbenchData(orderNo)
   if (!data) redirect("/orders")
 
-  const { currentOrder: order, assetSummary, reviewSummary, relationSummary, recentActivity, previewAssets } = data
+  const { currentOrder: order, assignee, assetSummary, reviewSummary, relationSummary, recentActivity, previewAssets } = data
 
   const reviewPercent = reviewSummary.total
     ? Math.round((reviewSummary.done / reviewSummary.total) * 100)
@@ -110,7 +112,6 @@ export default async function OrderWorkbenchPage({ params }: Props) {
     { label: workbench.tabs.review, href: `/orders/${order.orderNo}/review`, active: false },
     { label: workbench.tabs.relations, href: `/orders/${order.orderNo}/relations`, active: false },
     { label: workbench.tabs.activity, href: `/orders/${order.orderNo}/activity`, active: false },
-    { label: workbench.tabs.settings, href: "#", active: false },
   ]
 
   const quickActions = [
@@ -135,9 +136,6 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {statusBadge.label}
         </span>
         <div className="flex items-center gap-2">
-          <Button className="h-8 rounded-lg border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 shadow-none hover:bg-zinc-50" size="sm" variant="outline">
-            {workbench.headerActions.edit}
-          </Button>
           <Button asChild className="h-8 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700" size="sm">
             <Link href={`/orders/${order.orderNo}/studio`}>
               <Upload className="mr-1.5 h-3 w-3" />
@@ -147,9 +145,9 @@ export default async function OrderWorkbenchPage({ params }: Props) {
         </div>
       </div>
 
-      {/* Progress steps */}
-      <div className="ops-panel px-5 py-4">
-        <div className="flex items-start">
+      {/* Progress steps — scrolls horizontally inside the panel on phones */}
+      <div className="ops-panel overflow-x-auto px-5 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex min-w-[440px] items-start">
           {progressStepLabels.map((step, i) => (
             <div key={step} className="flex flex-1 items-start">
               <div className="flex flex-col items-center">
@@ -160,7 +158,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                       ? "border-indigo-600 bg-indigo-600 text-white"
                       : i === currentStep
                         ? "border-indigo-600 bg-white text-indigo-600"
-                        : "border-zinc-200 bg-white text-zinc-400",
+                        : "border-zinc-200 bg-white text-zinc-500",
                   )}
                 >
                   {i < currentStep ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
@@ -168,7 +166,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                 <span
                   className={cn(
                     "mt-1.5 max-w-[64px] text-center text-[11px] leading-tight",
-                    i === currentStep ? "font-semibold text-indigo-700" : "text-zinc-400",
+                    i === currentStep ? "font-semibold text-indigo-700" : "text-zinc-500",
                   )}
                 >
                   {step}
@@ -184,13 +182,13 @@ export default async function OrderWorkbenchPage({ params }: Props) {
         </div>
       </div>
 
-      {/* Tab navigation */}
-      <div className="flex items-end gap-0 border-b border-zinc-200">
+      {/* Tab navigation — swipeable on phones */}
+      <div className="flex items-end gap-0 overflow-x-auto border-b border-zinc-200 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map(({ label, href, active }) => (
           <Link
             key={label}
             className={cn(
-              "-mb-px px-4 py-2.5 text-sm font-medium transition-colors",
+              "-mb-px shrink-0 whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors",
               active
                 ? "border-b-2 border-indigo-600 text-indigo-700"
                 : "text-zinc-500 hover:text-zinc-700",
@@ -203,7 +201,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
       </div>
 
       {/* Main 2-column content */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         {/* Left: main content */}
         <div className="space-y-4">
           {/* Asset + Review summary cards */}
@@ -211,34 +209,34 @@ export default async function OrderWorkbenchPage({ params }: Props) {
             {/* Asset summary */}
             <div className="ops-panel overflow-hidden">
               <div className="border-b border-zinc-100 px-4 py-3">
-                <p className="text-sm font-semibold text-zinc-800">{workbench.assetSummary.title}</p>
+                <h2 className="text-sm font-semibold text-zinc-800">{workbench.assetSummary.title}</h2>
               </div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-4 p-4">
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{workbench.assetSummary.total}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-500">{workbench.assetSummary.total}</p>
                   <p className="mt-1 text-2xl font-semibold text-zinc-900">{assetSummary.total}</p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{workbench.assetSummary.hero}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-500">{workbench.assetSummary.hero}</p>
                   <p className={cn("mt-1 text-2xl font-semibold", assetSummary.heroCount ? "text-emerald-600" : "text-rose-600")}>
                     {assetSummary.heroCount ? "✓" : "✗"}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{workbench.assetSummary.pending}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-500">{workbench.assetSummary.pending}</p>
                   <p className={cn("mt-1 text-2xl font-semibold", assetSummary.pending > 0 ? "text-amber-600" : "text-zinc-900")}>
                     {assetSummary.pending}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{workbench.assetSummary.alerts}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-500">{workbench.assetSummary.alerts}</p>
                   <p className={cn("mt-1 text-2xl font-semibold", assetSummary.needsUpdate + assetSummary.rejected > 0 ? "text-rose-600" : "text-zinc-900")}>
                     {assetSummary.needsUpdate + assetSummary.rejected}
                   </p>
                 </div>
               </div>
-              <div className="border-t border-zinc-100 px-4 py-2.5">
-                <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/studio`}>
+              <div className="border-t border-zinc-100 px-4">
+                <Link className="ops-focus-ring inline-flex min-h-11 items-center rounded text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/studio`}>
                   {workbench.assetSummary.goto}
                 </Link>
               </div>
@@ -247,31 +245,31 @@ export default async function OrderWorkbenchPage({ params }: Props) {
             {/* Review summary */}
             <div className="ops-panel overflow-hidden">
               <div className="border-b border-zinc-100 px-4 py-3">
-                <p className="text-sm font-semibold text-zinc-800">{workbench.reviewSummary.title}</p>
+                <h2 className="text-sm font-semibold text-zinc-800">{workbench.reviewSummary.title}</h2>
               </div>
               <div className="grid grid-cols-3 gap-2 px-4 pt-4 text-center">
                 <div>
                   <p className="text-2xl font-semibold text-emerald-600">{assetSummary.approved}</p>
-                  <p className="mt-1 text-[11px] text-zinc-400">{workbench.reviewSummary.approved}</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">{workbench.reviewSummary.approved}</p>
                 </div>
                 <div>
                   <p className="text-2xl font-semibold text-rose-600">{assetSummary.rejected}</p>
-                  <p className="mt-1 text-[11px] text-zinc-400">{workbench.reviewSummary.rejected}</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">{workbench.reviewSummary.rejected}</p>
                 </div>
                 <div>
                   <p className="text-2xl font-semibold text-amber-600">{reviewSummary.pending}</p>
-                  <p className="mt-1 text-[11px] text-zinc-400">{workbench.reviewSummary.pending}</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">{workbench.reviewSummary.pending}</p>
                 </div>
               </div>
               <div className="px-4 pb-1 pt-4">
-                <div className="mb-1 flex items-center justify-between text-[11px] text-zinc-400">
+                <div className="mb-1 flex items-center justify-between text-[11px] text-zinc-500">
                   <span>{workbench.reviewSummary.progress}</span>
                   <span>{reviewPercent}%</span>
                 </div>
                 <Progress className="h-1.5" value={reviewPercent} />
               </div>
-              <div className="border-t border-zinc-100 px-4 py-2.5">
-                <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/review`}>
+              <div className="border-t border-zinc-100 px-4">
+                <Link className="ops-focus-ring inline-flex min-h-11 items-center rounded text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/review`}>
                   {workbench.reviewSummary.goto}
                 </Link>
               </div>
@@ -281,9 +279,9 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {/* Relation summary */}
           <div className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
-              <p className="text-sm font-semibold text-zinc-800">{workbench.relationSummary.title}</p>
+              <h2 className="text-sm font-semibold text-zinc-800">{workbench.relationSummary.title}</h2>
             </div>
-            <div className="grid grid-cols-4 gap-2 px-4 py-4 text-center">
+            <div className="grid grid-cols-2 gap-2 px-4 py-4 text-center sm:grid-cols-4">
               {[
                 { label: workbench.relationSummary.same, value: relationSummary.same },
                 { label: workbench.relationSummary.relations, value: relationSummary.relations },
@@ -292,12 +290,12 @@ export default async function OrderWorkbenchPage({ params }: Props) {
               ].map(({ label, value }) => (
                 <div key={label}>
                   <p className="text-2xl font-semibold text-zinc-900">{value}</p>
-                  <p className="mt-1 text-[11px] text-zinc-400">{label}</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">{label}</p>
                 </div>
               ))}
             </div>
-            <div className="border-t border-zinc-100 px-4 py-2.5">
-              <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/relations`}>
+            <div className="border-t border-zinc-100 px-4">
+              <Link className="ops-focus-ring inline-flex min-h-11 items-center rounded text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/relations`}>
                 {workbench.relationSummary.goto}
               </Link>
             </div>
@@ -307,7 +305,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {alerts.length > 0 && (
             <div className="ops-panel overflow-hidden">
               <div className="border-b border-zinc-100 px-4 py-3">
-                <p className="text-sm font-semibold text-zinc-800">{workbench.alertPanel.title}</p>
+                <h2 className="text-sm font-semibold text-zinc-800">{workbench.alertPanel.title}</h2>
               </div>
               <div className="divide-y divide-zinc-50">
                 {alerts.map(({ type, message }) => (
@@ -321,8 +319,8 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                   </div>
                 ))}
               </div>
-              <div className="border-t border-zinc-100 px-4 py-2.5">
-                <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/activity`}>
+              <div className="border-t border-zinc-100 px-4">
+                <Link className="ops-focus-ring inline-flex min-h-11 items-center rounded text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/activity`}>
                   {workbench.alertPanel.viewAll}
                 </Link>
               </div>
@@ -332,7 +330,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           {/* Recent activity */}
           <div className="ops-panel overflow-hidden">
             <div className="border-b border-zinc-100 px-4 py-3">
-              <p className="text-sm font-semibold text-zinc-800">{workbench.recentActivity.title}</p>
+              <h2 className="text-sm font-semibold text-zinc-800">{workbench.recentActivity.title}</h2>
             </div>
             <div className="divide-y divide-zinc-50">
               {recentActivity.map((entry) => (
@@ -341,8 +339,10 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                     <Activity className="h-3 w-3 text-zinc-500" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-zinc-800">{entry.eventName ?? entry.details ?? entry.type}</p>
-                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-400">
+                    <p className="truncate text-sm text-zinc-800">
+                      {activityLabels[getActivityEventKey(entry) as keyof typeof activityLabels] ?? entry.details ?? entry.type}
+                    </p>
+                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-500">
                       <span>{entry.actorName ?? "—"}</span>
                       <span>·</span>
                       <span>{fmtDate(entry.timestamp)}</span>
@@ -351,12 +351,12 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                 </div>
               ))}
               {recentActivity.length === 0 && (
-                <div className="px-4 py-8 text-center text-sm text-zinc-400">{workbench.recentActivity.empty}</div>
+                <div className="px-4 py-8 text-center text-sm text-zinc-500">{workbench.recentActivity.empty}</div>
               )}
             </div>
             {recentActivity.length > 0 && (
-              <div className="border-t border-zinc-100 px-4 py-2.5">
-                <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/activity`}>
+              <div className="border-t border-zinc-100 px-4">
+                <Link className="ops-focus-ring inline-flex min-h-11 items-center rounded text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/activity`}>
                   {workbench.recentActivity.viewAll}
                 </Link>
               </div>
@@ -367,7 +367,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           <details className="group ops-panel overflow-hidden">
             <summary className="flex cursor-pointer select-none list-none items-center justify-between px-4 py-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-50 [&::-webkit-details-marker]:hidden">
               {workbench.details.title}
-              <ChevronRight className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-90" />
+              <ChevronRight className="h-4 w-4 text-zinc-500 transition-transform group-open:rotate-90" />
             </summary>
             <div className="grid gap-3 px-4 pb-4 pt-1 sm:grid-cols-2 lg:grid-cols-4">
               {[
@@ -377,7 +377,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                 { label: workbench.details.channel, value: order.channel },
               ].map(({ label, value }) => (
                 <div key={label} className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
-                  <p className="text-[11px] uppercase tracking-wide text-zinc-400">{label}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-500">{label}</p>
                   <p className="mt-1 truncate text-sm font-medium text-zinc-800">{value ?? "—"}</p>
                 </div>
               ))}
@@ -411,15 +411,24 @@ export default async function OrderWorkbenchPage({ params }: Props) {
               </div>
               <div className="flex items-center justify-between py-2.5 text-sm">
                 <span className="text-zinc-500">{workbench.orderSummary.assignee}</span>
-                <span className="font-medium text-zinc-800">{order.assigneeId ? "—" : workbench.orderSummary.unassigned}</span>
+                {assignee ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800" title={`${assignee.displayName} · ${assignee.role}`}>
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-[9.5px] font-semibold text-zinc-700">
+                      {assignee.displayName.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="max-w-[140px] truncate">{assignee.displayName}</span>
+                  </span>
+                ) : (
+                  <span className="font-medium text-zinc-500">{workbench.orderSummary.unassigned}</span>
+                )}
               </div>
               <div className="flex items-center justify-between py-2.5 text-sm">
                 <span className="text-zinc-500">{workbench.orderSummary.createdAt}</span>
-                <span className="font-medium text-zinc-800">{fmtDate(order.createdDate || order.createdAt)}</span>
+                <span className="font-medium text-zinc-800">{fmtDate(order.createdAt)}</span>
               </div>
               <div className="flex items-center justify-between py-2.5 text-sm">
                 <span className="text-zinc-500">{workbench.orderSummary.updatedAt}</span>
-                <span className="font-medium text-zinc-800">{fmtDate(order.updatedDate || order.updatedAt)}</span>
+                <span className="font-medium text-zinc-800">{fmtDate(order.updatedAt)}</span>
               </div>
               {order.dueAt && (
                 <div className="flex items-center justify-between py-2.5 text-sm">
@@ -445,7 +454,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
                   variant="outline"
                 >
                   <Link href={href}>
-                    <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                     {label}
                   </Link>
                 </Button>
@@ -457,7 +466,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
           <div className="ops-panel overflow-hidden">
             <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
               <p className="ops-kicker">{workbench.assetPreview.title}</p>
-              <Link className="text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/studio`}>
+              <Link className="ops-focus-ring inline-flex min-h-11 items-center rounded text-xs font-medium text-indigo-600 hover:text-indigo-700" href={`/orders/${order.orderNo}/studio`}>
                 {workbench.assetPreview.viewAll}
               </Link>
             </div>
@@ -480,7 +489,7 @@ export default async function OrderWorkbenchPage({ params }: Props) {
               ))}
               {previewAssets.length === 0 && (
                 <Link
-                  className="ops-focus-ring col-span-3 flex items-center justify-center rounded-lg border border-dashed border-zinc-200 py-8 text-sm text-zinc-400 hover:bg-zinc-50"
+                  className="ops-focus-ring col-span-3 flex items-center justify-center rounded-lg border border-dashed border-zinc-200 py-8 text-sm text-zinc-500 hover:bg-zinc-50"
                   href={`/orders/${order.orderNo}/studio`}
                 >
                   {workbench.assetPreview.addAsset}

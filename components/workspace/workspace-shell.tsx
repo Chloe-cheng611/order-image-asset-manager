@@ -1,5 +1,7 @@
 import type { ReactNode } from "react"
 
+import { DemoBanner } from "@/components/workspace/demo-banner"
+import { WorkspaceMobileNav } from "@/components/workspace/workspace-mobile-nav"
 import { WorkspaceRail, type WorkspaceNavKey } from "@/components/workspace/workspace-rail"
 import { WorkspaceTopbar } from "@/components/workspace/workspace-topbar"
 import { getCurrentProfile } from "@/lib/auth"
@@ -30,10 +32,16 @@ export async function WorkspaceShell({
 
   return (
     <main className="ops-dashboard min-h-screen">
-      <div className="mx-auto max-w-[1680px] px-4 py-5 md:px-6 xl:px-8">
-        <div className="grid gap-5 lg:grid-cols-[68px_minmax(0,1fr)]">
+      <a
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--ink-1)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+        href="#main-content"
+      >
+        {messages.workspace.skipToContent}
+      </a>
+      <div className="mx-auto max-w-[1680px] px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4 md:px-6 md:pt-5 lg:pb-5 xl:px-8">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[68px_minmax(0,1fr)]">
           <WorkspaceRail active={active} currentOrderNo={currentOrderNo} />
-          <div className="min-w-0 space-y-5">
+          <div className="min-w-0 space-y-5" id="main-content" tabIndex={-1}>
             <WorkspaceTopbar
               active={active}
               currentOrderNo={currentOrderNo}
@@ -42,27 +50,18 @@ export async function WorkspaceShell({
               userEmail={userEmail}
             />
             {showDemoBanner ? (
-              <div className="rounded-xl border border-[var(--hairline)] bg-white px-4 py-3 text-sm shadow-[0_1px_2px_rgba(15,17,22,0.03)]">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <span aria-hidden="true" className="mt-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
-                    <div>
-                      <p className="text-[13px] font-medium text-[var(--ink-1)]">{banner.title}</p>
-                      <p className="mt-0.5 text-xs leading-5 text-[var(--ink-4)]">{banner.description}</p>
-                    </div>
-                  </div>
-                  {profile?.tenantMode === "read_only" ? (
-                    <span className="rounded-full border border-[var(--hairline-strong)] bg-[var(--secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-3)]">
-                      {banner.readOnly}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
+              <DemoBanner
+                description={banner.description}
+                dismissLabel={banner.dismiss}
+                readOnlyLabel={profile?.tenantMode === "read_only" ? banner.readOnly : null}
+                title={banner.title}
+              />
             ) : null}
             {children}
           </div>
         </div>
       </div>
+      <WorkspaceMobileNav active={active} currentOrderNo={currentOrderNo} />
     </main>
   )
 }

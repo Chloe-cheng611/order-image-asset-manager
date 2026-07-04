@@ -3,7 +3,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import {
   AlertTriangle,
   CheckCircle2,
@@ -212,6 +212,26 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
     setCommentText(draft?.commentText ?? draft?.reasonText ?? "")
   }
 
+  // Keyboard review walk: J → next asset, K → previous asset.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return
+      const key = event.key.toLowerCase()
+      if (key === "j" && nextAsset) {
+        event.preventDefault()
+        handleSelectAsset(nextAsset.id)
+      } else if (key === "k" && prevAsset) {
+        event.preventDefault()
+        handleSelectAsset(prevAsset.id)
+      }
+    }
+    window.addEventListener("keydown", handler)
+    return () => window.removeEventListener("keydown", handler)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prevAsset?.id, nextAsset?.id, reviewDrafts])
+
   const resetFilters = () => {
     setSearch("")
     router.push(`/orders/${data.order.orderNo}/review`)
@@ -350,7 +370,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
       {/* ── Search / filter bar ── */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-5)]" />
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-4)]" />
           <Input
             className="h-9 rounded-md border-[var(--hairline-strong)] pl-8 text-sm"
             onChange={(e) => setSearch(e.target.value)}
@@ -422,7 +442,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
       </div>
 
       {/* ── Status summary ── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
         {[
           { label: review.summaryCards.pending, value: stats.pending, valueCls: stats.pending > 0 ? "text-amber-700" : "text-[var(--ink-1)]" },
           { label: review.summaryCards.needsUpdate, value: stats.needsUpdate, valueCls: stats.needsUpdate > 0 ? "text-amber-700" : "text-[var(--ink-1)]" },
@@ -441,25 +461,22 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
               {warn && value > 0 && <AlertTriangle className="h-4 w-4 text-amber-600" strokeWidth={2} />}
               <p className={cn("text-2xl font-semibold tracking-tight tabular-nums", valueCls)}>{value}</p>
             </div>
-            <p className={cn("text-[11px]", warn && value > 0 ? "text-amber-700/80" : "text-[var(--ink-5)]")}>{review.summaryCards.itemsSuffix}</p>
+            <p className={cn("text-[11px]", warn && value > 0 ? "text-amber-700/80" : "text-[var(--ink-4)]")}>{review.summaryCards.itemsSuffix}</p>
           </div>
         ))}
       </div>
 
-      {/* ── 3-column layout ── */}
-      <div className="grid gap-4 xl:grid-cols-[22rem_minmax(0,1fr)_20rem]">
+      {/* ── 3-column layout (desktop) / preview → queue → verdict (mobile) ── */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[22rem_minmax(0,1fr)_20rem]">
         {/* LEFT: asset list */}
-        <section
-          className="ops-panel flex flex-col overflow-hidden"
-          style={{ maxHeight: "calc(100vh - 26rem)" }}
-        >
+        <section className="order-2 ops-panel flex max-h-[60dvh] flex-col overflow-hidden xl:order-none xl:max-h-[calc(100vh-26rem)]">
           {/* Filter tabs */}
-          <div className="flex shrink-0 border-b border-[var(--soft-divider)]">
+          <div className="flex shrink-0 overflow-x-auto border-b border-[var(--soft-divider)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {filterTabs.map(({ key, label, count }) => (
               <Link
                 key={key}
                 className={cn(
-                  "px-3 py-2.5 text-xs font-medium transition-colors",
+                  "shrink-0 whitespace-nowrap px-3 py-2.5 text-xs font-medium transition-colors",
                   listFilter === key
                     ? "border-b-2 border-[var(--ink-1)] text-[var(--ink-1)]"
                     : "border-b-2 border-transparent text-[var(--ink-4)] hover:text-[var(--ink-1)]",
@@ -470,7 +487,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 <span
                   className={cn(
                     "ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                    listFilter === key ? "bg-[var(--secondary)] text-[var(--ink-2)]" : "bg-[var(--secondary)] text-[var(--ink-5)]",
+                    listFilter === key ? "bg-[var(--secondary)] text-[var(--ink-2)]" : "bg-[var(--secondary)] text-[var(--ink-4)]",
                   )}
                 >
                   {count}
@@ -481,7 +498,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
 
           {/* Sort row */}
           <div className="shrink-0 border-b border-[var(--soft-divider)] px-4 py-2">
-            <p className="text-[11px] text-[var(--ink-5)]">{review.sortLabel}</p>
+            <p className="text-[11px] text-[var(--ink-4)]">{review.sortLabel}</p>
           </div>
 
           {/* Asset rows */}
@@ -527,7 +544,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                         <p className="mt-0.5 text-[11px] text-[var(--ink-4)]">
                           {roleLabels[asset.assetRole] ?? asset.assetRole}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-[var(--ink-5)]">
+                        <p className="mt-0.5 text-[10px] text-[var(--ink-4)]">
                           {asset.uploadedBy ?? "—"} · {review.updatedPrefix} {fmtRelative(asset.uploadedAt || asset.uploadDate)}
                         </p>
                       </div>
@@ -541,7 +558,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           {/* Pagination */}
           {data.total > data.pageSize && (
             <div className="flex shrink-0 items-center justify-between border-t border-[var(--soft-divider)] px-4 py-2">
-              <p className="text-[11px] text-[var(--ink-5)] tabular-nums">
+              <p className="text-[11px] text-[var(--ink-4)] tabular-nums">
                 {review.pagination(
                   data.total,
                   (data.page - 1) * data.pageSize + 1,
@@ -551,8 +568,9 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
               <div className="flex items-center gap-1">
                 <Link
                   aria-disabled={data.page === 1}
+                  aria-label={review.a11y.prevPage}
                   className={cn(
-                    "flex h-6 w-6 items-center justify-center rounded border border-[var(--hairline-strong)] text-[var(--ink-4)] hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]",
+                    "flex h-8 w-8 items-center justify-center rounded border border-[var(--hairline-strong)] text-[var(--ink-4)] hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]",
                     data.page === 1 && "pointer-events-none opacity-40",
                   )}
                   href={makeReviewHref(data.order.orderNo, data.filters, { page: Math.max(1, data.page - 1) })}
@@ -563,7 +581,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                   <Link
                     key={p}
                     className={cn(
-                      "flex h-6 w-6 items-center justify-center rounded border text-[11px] tabular-nums",
+                      "flex h-8 w-8 items-center justify-center rounded border text-[11px] tabular-nums",
                       p === data.page
                         ? "border-[var(--ink-1)] bg-[var(--ink-1)] text-white"
                         : "border-[var(--hairline-strong)] text-[var(--ink-3)] hover:bg-[var(--secondary)]",
@@ -575,8 +593,9 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 ))}
                 <Link
                   aria-disabled={data.page === totalPages}
+                  aria-label={review.a11y.nextPage}
                   className={cn(
-                    "flex h-6 w-6 items-center justify-center rounded border border-[var(--hairline-strong)] text-[var(--ink-4)] hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]",
+                    "flex h-8 w-8 items-center justify-center rounded border border-[var(--hairline-strong)] text-[var(--ink-4)] hover:bg-[var(--secondary)] hover:text-[var(--ink-1)]",
                     data.page === totalPages && "pointer-events-none opacity-40",
                   )}
                   href={makeReviewHref(data.order.orderNo, data.filters, { page: Math.min(totalPages, data.page + 1) })}
@@ -588,8 +607,8 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
           )}
         </section>
 
-        {/* CENTER: preview */}
-        <section className="ops-panel overflow-hidden">
+        {/* CENTER: preview — first on mobile so the asset under review leads the screen */}
+        <section className="order-1 ops-panel overflow-hidden xl:order-none">
           {selectedAsset ? (
             <>
               {/* Image preview */}
@@ -604,8 +623,10 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 />
                 {prevAsset && (
                   <button
-                    className="absolute left-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/60"
+                    aria-label={review.a11y.prevImage}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/60"
                     onClick={() => handleSelectAsset(prevAsset.id)}
+                    title={`${review.a11y.prevImage} · K`}
                     type="button"
                   >
                     <ChevronLeft className="h-5 w-5" />
@@ -613,12 +634,20 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                 )}
                 {nextAsset && (
                   <button
-                    className="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/60"
+                    aria-label={review.a11y.nextImage}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/60"
                     onClick={() => handleSelectAsset(nextAsset.id)}
+                    title={`${review.a11y.nextImage} · J`}
                     type="button"
                   >
                     <ChevronRight className="h-5 w-5" />
                   </button>
+                )}
+                {assets.length > 1 && (
+                  <div className="pointer-events-none absolute bottom-2 right-2 hidden items-center gap-1 rounded-full bg-black/50 px-2 py-0.5 text-[10px] text-white lg:flex" title={review.a11y.keyboardHint}>
+                    <kbd className="rounded bg-white/20 px-1 font-sans">J</kbd>
+                    <kbd className="rounded bg-white/20 px-1 font-sans">K</kbd>
+                  </div>
                 )}
                 {assets.length > 1 && (
                   <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-3 py-0.5 text-[11px] text-white">
@@ -650,7 +679,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                       { label: review.previewDetails.uploadedBy, value: selectedAsset.uploadedBy ?? "—" },
                     ].map(({ label, value }) => (
                       <div key={label}>
-                        <p className="text-[var(--ink-5)]">{label}</p>
+                        <p className="text-[var(--ink-4)]">{label}</p>
                         <p className="font-medium text-[var(--ink-1)] tabular-nums">{value}</p>
                       </div>
                     ))}
@@ -692,7 +721,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
         </section>
 
         {/* RIGHT: review actions */}
-        <aside className="ops-panel h-fit space-y-4 p-4 xl:sticky xl:top-4">
+        <aside className="order-3 ops-panel h-fit space-y-4 p-4 xl:order-none xl:sticky xl:top-4">
           <div>
             <p className="ops-kicker">{review.actionsPanel.kicker}</p>
             <p className="mt-1 text-xs text-[var(--ink-4)]">{review.actionsPanel.description}</p>
@@ -715,7 +744,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                   <button
                     key={key}
                     className={cn(
-                      "flex w-full items-center gap-3 rounded-md border px-4 py-2.5 text-[13px] font-medium transition",
+                      "flex min-h-11 w-full items-center gap-3 rounded-md border px-4 py-2.5 text-[13px] font-medium transition",
                       isActive ? cls.activeCls : cls.idleCls,
                     )}
                     disabled={!selectedAsset || isPending || !canAct}
@@ -833,7 +862,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
               {review.actionsPanel.execute}
             </Button>
             <button
-              className="w-full text-center text-xs text-[var(--ink-5)] hover:text-[var(--ink-2)]"
+              className="ops-focus-ring flex min-h-11 w-full items-center justify-center rounded-md text-xs text-[var(--ink-4)] hover:bg-[var(--secondary)] hover:text-[var(--ink-2)]"
               onClick={handleSaveDraft}
               type="button"
             >
@@ -856,7 +885,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
               <span className="font-semibold text-[var(--ink-1)] tabular-nums">{progress.pct}%</span>
             </div>
             <Progress className="h-2" value={progress.pct} />
-            <p className="mt-1.5 text-[11px] text-[var(--ink-5)] tabular-nums">
+            <p className="mt-1.5 text-[11px] text-[var(--ink-4)] tabular-nums">
               {review.progressPanel.completedHelper(progress.total, progress.done, progress.pct)}
             </p>
           </div>
@@ -872,7 +901,7 @@ export function ReviewQueueClient({ data, userRole }: ReviewQueueClientProps) {
                   </span>
                 </div>
                 <Progress className="h-1.5" value={pct} />
-                <p className="mt-0.5 text-[10px] text-[var(--ink-5)] tabular-nums">{pct}%</p>
+                <p className="mt-0.5 text-[10px] text-[var(--ink-4)] tabular-nums">{pct}%</p>
               </div>
             ))}
           </div>

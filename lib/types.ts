@@ -236,6 +236,7 @@ export interface RelationSummary {
 
 export interface WorkbenchData {
   currentOrder: Order
+  assignee: ProfileSummary | null
   assetSummary: AssetSummary
   reviewSummary: ReviewSummary
   relationSummary: RelationSummary

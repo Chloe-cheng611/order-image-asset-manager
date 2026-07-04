@@ -407,6 +407,33 @@ function formatProfileSummaryFromColumns(
   }
 }
 
+async function resolveProfileSummary(
+  supabase: SupabaseServerClient,
+  id: string | null | undefined,
+): Promise<ProfileSummary | null> {
+  if (!id) {
+    return null
+  }
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, email, display_name, role, avatar_url")
+    .eq("id", id)
+    .maybeSingle()
+
+  if (error || !data?.id) {
+    return null
+  }
+
+  return {
+    id: data.id,
+    email: data.email ?? "",
+    displayName: data.display_name || data.email || data.id,
+    role: normalizeProfileRole(data.role),
+    avatarUrl: data.avatar_url ?? null,
+  }
+}
+
 async function createSignedStorageUrl(supabase: SupabaseServerClient, path: string) {
   if (!path) {
     return ""
@@ -1462,11 +1489,20 @@ function toCsv(rows: unknown[][]): string {
 
 // ============ V2 READ MODELS ============
 
+const ORDER_LIST_SORT_COLUMNS: Record<string, string> = {
+  order_no: "order_no",
+  title: "title",
+  review_status: "review_status",
+  total_assets: "total_assets",
+  updated_at: "updated_at",
+}
+
 export async function getOrderListData(input: {
   query?: string
   status?: string
   reviewStatus?: Order["reviewStatus"] | "all"
   assetStatus?: Order["assetStatus"] | "all"
+  sort?: string
   page?: number
   pageSize?: number
 } = {}): Promise<OrderListData> {
@@ -1477,11 +1513,14 @@ export async function getOrderListData(input: {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
 
-  let query = supabase
-    .from("v_orders_with_summary")
-    .select("*", { count: "exact" })
-    .order("latest_activity_at", { ascending: false, nullsFirst: false })
-    .range(from, to)
+  const [sortKey, sortDir] = (input.sort ?? "").split(".")
+  const sortColumn = sortKey ? ORDER_LIST_SORT_COLUMNS[sortKey] : undefined
+
+  let query = supabase.from("v_orders_with_summary").select("*", { count: "exact" })
+  query = sortColumn
+    ? query.order(sortColumn, { ascending: sortDir === "asc", nullsFirst: false })
+    : query.order("latest_activity_at", { ascending: false, nullsFirst: false })
+  query = query.range(from, to)
 
   const keyword = input.query?.trim()
   if (keyword) {
@@ -1561,11 +1600,14 @@ export async function getWorkbenchData(orderNo: string): Promise<WorkbenchData |
     return null
   }
 
-  const [links, candidates, imageAssets, auditLog] = await Promise.all([
+  const supabase = await createClient()
+
+  const [links, candidates, imageAssets, auditLog, assignee] = await Promise.all([
     getLinksForOrder(order.id),
     getCandidatesForOrder(order.id),
     getImageAssetsForOrder(order.id),
     getAuditLogForOrder(order.id),
+    resolveProfileSummary(supabase, order.assigneeId),
   ])
 
   const relationSummary: WorkbenchData["relationSummary"] = {
@@ -1580,6 +1622,7 @@ export async function getWorkbenchData(orderNo: string): Promise<WorkbenchData |
 
   return {
     currentOrder: order,
+    assignee,
     assetSummary,
     reviewSummary: {
       pending: assetSummary.pending,

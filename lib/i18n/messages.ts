@@ -399,6 +399,15 @@ const en = {
       relations: "Relation Map",
       activity: "Activity Log",
     },
+    mobileNav: {
+      label: "Workspace navigation",
+      orders: "Orders",
+      workbench: "Workbench",
+      studio: "Studio",
+      review: "Review",
+      more: "More",
+      requiresOrder: "Open an order first",
+    },
     topbar: {
       breadcrumbOrders: "Orders",
       sections: {
@@ -410,10 +419,18 @@ const en = {
         activity: "Activity Log",
       },
     },
+    errorState: {
+      title: "Something went wrong",
+      description: "We couldn't load this view. The demo data may have reset, or the connection dropped.",
+      retry: "Try again",
+      backToOrders: "Back to orders",
+    },
+    skipToContent: "Skip to content",
     demoBanner: {
       title: "Portfolio demo sandbox",
       description: "This workspace resets periodically. Uploads and write actions are rate-limited to protect the demo environment.",
       readOnly: "Read-only",
+      dismiss: "Dismiss",
     },
     notifications: {
       srLabel: "Notifications",
@@ -445,6 +462,11 @@ const en = {
     relationMap: {
       title: "Relation Map",
       description: "View same, related, referenced, and candidate links in one relation view.",
+      a11y: {
+        zoomIn: "Zoom in",
+        zoomOut: "Zoom out",
+        resetView: "Reset view",
+      },
       header: {
         kicker: "Relation Map",
         title: "Order relationship graph",
@@ -603,6 +625,10 @@ const en = {
         review: "Review queue",
         relations: "Relation map",
       },
+      mobileActions: {
+        studio: "Studio",
+        review: "Review",
+      },
       noResultsCell: "No orders match the current filter.",
     },
     workbench: {
@@ -705,6 +731,12 @@ const en = {
     studio: {
       title: "Asset Studio",
       description: "Upload images, edit metadata, and set hero images on this screen.",
+      a11y: {
+        prevImage: "Previous image",
+        nextImage: "Next image",
+        removeTag: (tag: string) => `Remove tag: ${tag}`,
+        selectAsset: (filename: string) => `Select ${filename}`,
+      },
       saved: "Saved",
       savedDescription: (filename: string) => `${filename} has been updated.`,
       noAssets: "No matching assets",
@@ -818,6 +850,13 @@ const en = {
     review: {
       title: "Review Queue",
       description: "Review pending assets and record approvals, rejections, or holds with reason templates.",
+      a11y: {
+        prevImage: "Previous image",
+        nextImage: "Next image",
+        prevPage: "Previous page",
+        nextPage: "Next page",
+        keyboardHint: "Press J / K to move through the queue",
+      },
       searchPlaceholder: "Search by filename or tag",
       noAssets: "No matching assets",
       selectAsset: "Select an asset from the list on the left",
@@ -979,10 +1018,22 @@ const en = {
         item: "Field",
         before: "Before",
         after: "After",
+        fieldLabels: {
+          review_status: "Review status",
+          asset_role: "Role",
+          is_hero: "Hero",
+          note: "Note",
+          tags: "Tags",
+          filename: "Filename",
+          title: "Title",
+          status: "Status",
+          priority: "Priority",
+        } as Record<string, string>,
       },
       detail: {
         actor: "Actor",
         actorSystem: "System",
+        close: "Close",
         datetime: "Timestamp",
         relatedEntity: "Related entity",
         order: "Order",
@@ -1067,7 +1118,7 @@ const ja: typeof en = {
   common: {
     cancel: "キャンセル",
     remove: "削除",
-    signOut: "サインアウ��",
+    signOut: "サインアウト",
     signedIn: "サインイン中",
     workspaceMember: "ワークスペースメンバー",
     retryPanel: "読み込みに失敗しました。クリックして再試行",
@@ -1292,7 +1343,7 @@ const ja: typeof en = {
         uploadedBadge: "アップロード済み",
         uploadBatchSuccess: (count: number) => `${count} 件のアセットをアップロードしました`,
         clearCompleted: "完了済みをクリア",
-        uploadFooter: "アップロ���ドは private Storage に保存され、監査ログにも記録されます。",
+        uploadFooter: "アップロードは private Storage に保存され、監査ログにも記録されます。",
         assetRole: "アセット種別",
         uploadTags: "タグ",
         uploadTagsPlaceholder: "hero, product, studio",
@@ -1451,6 +1502,15 @@ const ja: typeof en = {
       relations: "関連マップ",
       activity: "アクティビティログ",
     },
+    mobileNav: {
+      label: "ワークスペースナビゲーション",
+      orders: "注文",
+      workbench: "ワークベンチ",
+      studio: "スタジオ",
+      review: "レビュー",
+      more: "その他",
+      requiresOrder: "先に注文を開いてください",
+    },
     topbar: {
       breadcrumbOrders: "注文一覧",
       sections: {
@@ -1462,11 +1522,19 @@ const ja: typeof en = {
         activity: "アクティビティログ",
       },
     },
+    errorState: {
+      title: "問題が発生しました",
+      description: "この画面を読み込めませんでした。デモデータがリセットされたか、接続が切断された可能性があります。",
+      retry: "再試行",
+      backToOrders: "注文一覧へ戻る",
+    },
+    skipToContent: "本文へスキップ",
     demoBanner: {
       title: "ポートフォリオデモ・サンドボックス",
       description:
         "このワークスペースは定期的にリセットされます。アップロードや書き込み操作はデモ環境保護のため制限されています。",
       readOnly: "閲覧のみ",
+      dismiss: "閉じる",
     },
     notifications: {
       srLabel: "通知",
@@ -1498,6 +1566,11 @@ const ja: typeof en = {
     relationMap: {
       title: "関連マップ",
       description: "同一、関連、参照、候補リンクをひとつの関係ビューで確認します。",
+      a11y: {
+        zoomIn: "拡大",
+        zoomOut: "縮小",
+        resetView: "表示をリセット",
+      },
       header: {
         kicker: "Relation Map",
         title: "注文関係グラフ",
@@ -1656,6 +1729,10 @@ const ja: typeof en = {
         review: "レビューキュー",
         relations: "関連マップ",
       },
+      mobileActions: {
+        studio: "スタジオ",
+        review: "レビュー",
+      },
       noResultsCell: "現在のフィルターに一致する注文はありません。",
     },
     workbench: {
@@ -1758,6 +1835,12 @@ const ja: typeof en = {
     studio: {
       title: "アセットスタジオ",
       description: "画像アセットのアップロード、メタデータ編集、メイン画像設定をこの画面で行います。",
+      a11y: {
+        prevImage: "前の画像",
+        nextImage: "次の画像",
+        removeTag: (tag: string) => `タグを削除: ${tag}`,
+        selectAsset: (filename: string) => `${filename} を選択`,
+      },
       saved: "保存しました",
       savedDescription: (filename: string) => `${filename} を更新しました。`,
       noAssets: "該当するアセットはありません。",
@@ -1871,8 +1954,15 @@ const ja: typeof en = {
     review: {
       title: "レビュー候補",
       description: "レビュー待ちアセットを確認し、理由テンプレートつきで承認・差戻し・却下・保留を記録します。",
+      a11y: {
+        prevImage: "前の画像",
+        nextImage: "次の画像",
+        prevPage: "前のページ",
+        nextPage: "次のページ",
+        keyboardHint: "J / K キューを移動",
+      },
       searchPlaceholder: "ファイル名・タグで検索",
-      noAssets: "該当するアセットは���りません。",
+      noAssets: "該当するアセットはありません。",
       selectAsset: "左のリストからアセットを選択してください。",
       requiresReason: "差戻し・却下には理由テンプレートの選択またはコメントの入力が必要です。",
       executeReview: "判定を選択して理由を入力後、実行してください。",
@@ -2032,6 +2122,17 @@ const ja: typeof en = {
         item: "項目",
         before: "変更前",
         after: "変更後",
+        fieldLabels: {
+          review_status: "レビュー状態",
+          asset_role: "用途",
+          is_hero: "メイン画像",
+          note: "メモ",
+          tags: "タグ",
+          filename: "ファイル名",
+          title: "タイトル",
+          status: "ステータス",
+          priority: "優先度",
+        } as Record<string, string>,
       },
       detail: {
         actor: "実行者",
@@ -2041,6 +2142,7 @@ const ja: typeof en = {
         order: "注文",
         assetType: "アセットタイプ",
         ipAddress: "IPアドレス",
+        close: "閉じる",
         selectedEvent: "選択中のイベント",
         beforeAfterTitle: "変更内容（Before / After）",
         commentsLabel: "コメント / 補足情報",

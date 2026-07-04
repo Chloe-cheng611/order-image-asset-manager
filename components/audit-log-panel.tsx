@@ -75,13 +75,13 @@ export function AuditLogPanel({ entries, highlightedEntryId = null, isLoading = 
     <section className="ops-panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
         <h3 className="text-[13px] font-semibold text-zinc-700">{messages.dashboard.panels.audit.title}</h3>
-        <span className="text-[11px] font-medium text-zinc-400">{entries.length}</span>
+        <span className="text-[11px] font-medium text-zinc-500">{entries.length}</span>
       </div>
 
       {entries.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
           <Clock3 className="h-5 w-5 text-zinc-300" />
-          <p className="text-[13px] text-zinc-400">{messages.dashboard.panels.audit.noActivityTitle}</p>
+          <p className="text-[13px] text-zinc-500">{messages.dashboard.panels.audit.noActivityTitle}</p>
         </div>
       ) : (
         <div className="ops-soft-scroll max-h-[32rem] divide-y divide-zinc-50 overflow-y-auto">
@@ -99,13 +99,13 @@ export function AuditLogPanel({ entries, highlightedEntryId = null, isLoading = 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                   <span className="text-[12.5px] font-semibold text-zinc-700">{entry.targetOrderNo}</span>
-                  <span className="text-[11.5px] text-zinc-400">{messages.labels.auditAction[entry.action]}</span>
+                  <span className="text-[11.5px] text-zinc-500">{messages.labels.auditAction[entry.action]}</span>
                   {entry.column ? (
-                    <span className="text-[11.5px] text-zinc-400">→ {messages.labels.columns[entry.column]}</span>
+                    <span className="text-[11.5px] text-zinc-500">→ {messages.labels.columns[entry.column]}</span>
                   ) : null}
                 </div>
                 {entry.details ? (
-                  <p className="mt-0.5 text-[12px] leading-5 text-zinc-400">{entry.details}</p>
+                  <p className="mt-0.5 text-[12px] leading-5 text-zinc-500">{entry.details}</p>
                 ) : null}
                 <p className="mt-0.5 text-[11px] text-zinc-300">{entry.timestamp}</p>
               </div>

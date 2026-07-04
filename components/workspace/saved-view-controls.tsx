@@ -100,7 +100,7 @@ export function SavedViewControls({
     <div className={className}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative">
-          <Bookmark className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+          <Bookmark className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
           <Input
             className="h-8 w-40 rounded-lg border-zinc-200 pl-8 text-xs"
             disabled={isPending}
@@ -147,7 +147,7 @@ export function SavedViewControls({
           {savedView.apply}
         </Button>
         <Button
-          className="h-8 w-8 rounded-lg border-zinc-200 bg-white p-0 text-zinc-400 shadow-none hover:text-rose-600"
+          className="h-8 w-8 rounded-lg border-zinc-200 bg-white p-0 text-zinc-500 shadow-none hover:text-rose-600"
           disabled={!selectedView || isPending}
           onClick={handleDelete}
           size="sm"

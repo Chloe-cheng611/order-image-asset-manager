@@ -68,17 +68,17 @@ export function CandidatesPanel({ candidates, isLoading = false, onAcceptCandida
     <section className="ops-panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-3.5 w-3.5 text-zinc-400" />
+          <Sparkles className="h-3.5 w-3.5 text-zinc-500" />
           <h3 className="text-[13px] font-semibold text-zinc-700">{messages.dashboard.panels.candidates.title}</h3>
         </div>
-        <span className="text-[11px] font-medium text-zinc-400">{candidates.length}</span>
+        <span className="text-[11px] font-medium text-zinc-500">{candidates.length}</span>
       </div>
 
       <div className="space-y-3 px-4 py-4">
         {candidates.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-200 px-4 py-8 text-center">
             <Sparkles className="h-5 w-5 text-zinc-300" />
-            <p className="text-[13px] text-zinc-400">{messages.dashboard.panels.candidates.noRecommendationsTitle}</p>
+            <p className="text-[13px] text-zinc-500">{messages.dashboard.panels.candidates.noRecommendationsTitle}</p>
           </div>
         ) : (
           candidates.map((candidate) => (
@@ -86,7 +86,7 @@ export function CandidatesPanel({ candidates, isLoading = false, onAcceptCandida
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <TruncatedTooltip className="text-[13px] font-semibold text-zinc-800" text={candidate.orderNo} />
-                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
                     {messages.dashboard.panels.candidates.suggestedFor(messages.labels.columns[candidate.suggestedColumn])}
                   </p>
                   <TruncatedTooltip className="mt-1.5 text-[12.5px] leading-5 text-zinc-500" text={candidate.title} />
