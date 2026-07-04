@@ -18,8 +18,8 @@ export default async function AuthPage() {
   }
 
   return (
-    <main className="ops-dashboard relative min-h-screen px-4 pb-6 pt-16 md:px-6 lg:px-8 xl:pt-6">
-      <div className="absolute right-4 top-4 z-50 sm:right-6 sm:top-6 lg:right-8 lg:top-8">
+    <main className="ops-dashboard relative min-h-screen px-4 pb-6 pt-6 md:px-6 lg:px-8">
+      <div className="relative z-50 mb-4 flex justify-end xl:absolute xl:right-8 xl:top-8 xl:mb-0">
         <LanguageSwitcher />
       </div>
 
