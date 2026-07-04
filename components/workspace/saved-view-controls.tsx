@@ -98,11 +98,13 @@ export function SavedViewControls({
 
   return (
     <div className={className}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
+      {/* Phones: two tidy rows (name+save / select+apply+delete) so nothing overflows
+          the panel edge. From sm up it collapses back to a single inline toolbar row. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
+        <div className="relative min-w-0">
           <Bookmark className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
           <Input
-            className="h-8 w-40 rounded-lg border-zinc-200 pl-8 text-xs"
+            className="h-9 w-full rounded-lg border-zinc-200 pl-8 text-xs sm:h-8 sm:w-40"
             disabled={isPending}
             maxLength={80}
             onChange={(event) => setName(event.target.value)}
@@ -114,7 +116,7 @@ export function SavedViewControls({
           />
         </div>
         <Button
-          className="h-8 rounded-lg bg-white px-2.5 text-xs text-zinc-600 shadow-none"
+          className="h-9 rounded-lg bg-white px-2.5 text-xs text-zinc-600 shadow-none sm:h-8"
           disabled={!name.trim() || isPending}
           onClick={handleSave}
           size="sm"
@@ -124,7 +126,7 @@ export function SavedViewControls({
           {savedView.save}
         </Button>
         <select
-          className="h-8 max-w-44 rounded-lg border border-zinc-200 bg-white px-2 text-xs text-zinc-600 outline-none focus:ring-1 focus:ring-indigo-300"
+          className="h-9 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-2 text-xs text-zinc-600 outline-none focus:ring-1 focus:ring-indigo-300 sm:h-8 sm:w-auto sm:max-w-44"
           disabled={views.length === 0 || isPending}
           onChange={(event) => setSelectedId(event.target.value)}
           value={selectedId}
@@ -136,27 +138,29 @@ export function SavedViewControls({
             </option>
           ))}
         </select>
-        <Button
-          className="h-8 rounded-lg bg-white px-2.5 text-xs text-zinc-600 shadow-none"
-          disabled={!selectedView || isPending}
-          onClick={handleApply}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          {savedView.apply}
-        </Button>
-        <Button
-          className="h-8 w-8 rounded-lg border-zinc-200 bg-white p-0 text-zinc-500 shadow-none hover:text-rose-600"
-          disabled={!selectedView || isPending}
-          onClick={handleDelete}
-          size="sm"
-          title={savedView.deleteTitle}
-          type="button"
-          variant="outline"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            className="h-9 rounded-lg bg-white px-2.5 text-xs text-zinc-600 shadow-none sm:h-8"
+            disabled={!selectedView || isPending}
+            onClick={handleApply}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {savedView.apply}
+          </Button>
+          <Button
+            className="h-9 w-9 rounded-lg border-zinc-200 bg-white p-0 text-zinc-500 shadow-none hover:text-rose-600 sm:h-8 sm:w-8"
+            disabled={!selectedView || isPending}
+            onClick={handleDelete}
+            size="sm"
+            title={savedView.deleteTitle}
+            type="button"
+            variant="outline"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
       </div>
     </div>
   )

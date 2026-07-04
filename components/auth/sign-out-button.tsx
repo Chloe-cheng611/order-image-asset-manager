@@ -14,6 +14,8 @@ interface SignOutButtonProps {
   email: string | null
   className?: string
   buttonClassName?: string
+  /** Applied to the text label — lets callers hide it responsively while keeping the accessible name. */
+  labelClassName?: string
   showEmail?: boolean
   variant?: "default" | "outline" | "secondary" | "ghost" | "link" | "destructive"
 }
@@ -22,6 +24,7 @@ export function SignOutButton({
   email,
   className,
   buttonClassName,
+  labelClassName,
   showEmail = true,
   variant = "outline",
 }: SignOutButtonProps) {
@@ -53,14 +56,16 @@ export function SignOutButton({
         <TruncatedTooltip className="hidden max-w-[14rem] text-sm text-muted-foreground md:inline-flex" text={email} />
       ) : null}
       <Button
+        aria-label={messages.common.signOut}
         className={cn("ops-focus-ring", buttonClassName)}
         disabled={isPending}
         onClick={handleSignOut}
         size="sm"
+        title={messages.common.signOut}
         variant={variant}
       >
         {isPending ? <Loader2 className="animate-spin" /> : <LogOut />}
-        {messages.common.signOut}
+        <span className={labelClassName}>{messages.common.signOut}</span>
       </Button>
       {errorMessage ? <span className="text-xs text-destructive">{errorMessage}</span> : null}
     </div>

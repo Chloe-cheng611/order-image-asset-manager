@@ -60,10 +60,10 @@ export function OrderListToolbarActions({ savedViews, currentFilters }: OrderLis
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex w-full flex-wrap items-center justify-end gap-2 xl:w-auto">
       <SavedViewControls
         basePath="/orders"
-        className="shrink-0"
+        className="w-full min-w-0 sm:w-auto"
         currentFilters={currentFilters as Record<string, JsonValue | undefined>}
         savedViews={savedViews}
         scope="order_list"

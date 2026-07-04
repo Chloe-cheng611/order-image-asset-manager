@@ -600,7 +600,7 @@ export function AssetStudioClient({ data }: AssetStudioClientProps) {
       <div className="space-y-4">
         <div className="ops-panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <SavedViewControls
-            className="min-w-0"
+            className="w-full min-w-0 sm:w-auto"
             currentFilters={{ filter }}
             onApply={(filters) => {
               const next = filters.filter

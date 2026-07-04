@@ -592,7 +592,7 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
           </Button>
           <SavedViewControls
             basePath={`/orders/${orderNo}/activity`}
-            className="shrink-0"
+            className="w-full min-w-0 sm:w-auto"
             currentFilters={currentFilters}
             orderNo={orderNo}
             savedViews={data.savedViews}
