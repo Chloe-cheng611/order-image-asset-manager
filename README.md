@@ -196,6 +196,4 @@ i18n is implemented as a **typed TypeScript message catalog**, not a runtime lib
 
 ---
 
-## 📄 License
 
-Built as a portfolio / showcase project. Code is provided for review; commercial use requires permission.
