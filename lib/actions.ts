@@ -216,7 +216,7 @@ const candidateConfidenceLevels = ["high", "medium", "low"] as const
 const candidateStatuses = ["pending", "accepted", "rejected", "dismissed"] as const
 const linkTypes = ["same", "relations", "references"] as const
 const auditActions = ["added", "removed", "updated"] as const
-const auditEntryTypes = ["link", "tag", "candidate", "asset", "order", "review", "comment"] as const
+const auditEntryTypes = ["link", "tag", "candidate", "asset", "order", "review", "comment", "payment", "allocation"] as const
 const savedViewScopes = ["order_list", "asset_studio", "activity_log"] as const
 const commentEntityTypes = ["order", "asset", "review", "link"] as const
 
@@ -1552,6 +1552,21 @@ export async function getOrderListData(input: {
   ])
 
   const rows = error || !data ? [] : data.map((row) => formatOrderListRow(row as OrderRow & Record<string, unknown>, intlLocale))
+
+  // Payment outstanding for the visible page only (derived view, DP-02).
+  if (rows.length > 0) {
+    const { data: paymentRows } = await supabase
+      .from("v_order_payment_summary")
+      .select("order_id, outstanding")
+      .in("order_id", rows.map((row) => row.id))
+    const outstandingByOrder = new Map(
+      (paymentRows ?? []).map((row) => [row.order_id as string, Number(row.outstanding ?? 0)]),
+    )
+    for (const row of rows) {
+      row.outstanding = outstandingByOrder.get(row.id) ?? null
+    }
+  }
+
   const kpiData = (kpiRows ?? []) as Array<Record<string, unknown>>
   const currentMonth = new Date()
   const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1)
@@ -1991,6 +2006,8 @@ export async function getActivityLogData(orderNo: string, input: {
       tagEvents: statsSource.filter((row) => row.entry_type === "tag").length,
       commentEvents: statsSource.filter((row) => row.entry_type === "comment").length,
       orderEvents: statsSource.filter((row) => row.entry_type === "order").length,
+      paymentEvents: statsSource.filter((row) => row.entry_type === "payment").length,
+      allocationEvents: statsSource.filter((row) => row.entry_type === "allocation").length,
     },
     savedViews,
   }

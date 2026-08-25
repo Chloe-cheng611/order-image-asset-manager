@@ -23,6 +23,7 @@ export type DemoQuotaAction =
   | "order.mutate"
   | "asset.delete"
   | "export.read"
+  | "payment.mutate"
 
 function friendlyQuotaError(message: string) {
   if (message.includes("Demo upload file is too large")) {
@@ -46,6 +47,7 @@ function friendlyQuotaError(message: string) {
     if (message.includes("asset_metadata_per_day")) return "Demo metadata edit quota is used up for today."
     if (message.includes("hero_mutation_per_day")) return "Demo hero-image quota is used up for today."
     if (message.includes("export_per_day")) return "Demo export quota is used up for today."
+    if (message.includes("payment_mutation_per_day")) return "Demo payment quota is used up for today."
     return "Demo quota is used up for today."
   }
 

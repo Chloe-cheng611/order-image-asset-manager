@@ -10,6 +10,7 @@
     "dev": "next dev",
     "lint": "eslint .",
     "smoke:supabase": "node scripts/smoke-test-supabase.mjs",
+    "test:payments": "node scripts/test-payment-invariants.mjs",
     "supabase:login": "supabase login --no-browser",
     "supabase:link": "supabase link",
     "supabase:pull": "supabase db pull",

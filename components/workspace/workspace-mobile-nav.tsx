@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import {
+  Banknote,
   ClipboardList,
   GalleryVerticalEnd,
   GitBranch,
@@ -50,6 +51,7 @@ export function WorkspaceMobileNav({ active, currentOrderNo }: WorkspaceMobileNa
     href: string | null
     icon: typeof GitBranch
   }> = [
+    { key: "payments", label: rail.payments, href: "/payments", icon: Banknote },
     { key: "relations", label: rail.relations, href: orderBase ? `${orderBase}/relations` : null, icon: GitBranch },
     { key: "activity", label: rail.activity, href: orderBase ? `${orderBase}/activity` : null, icon: ClipboardList },
   ]

@@ -100,7 +100,7 @@ export interface Order {
 export interface AuditLogEntry {
   id: string
   action: "added" | "removed" | "updated"
-  type: "link" | "tag" | "candidate" | "asset" | "order" | "review" | "comment"
+  type: "link" | "tag" | "candidate" | "asset" | "order" | "review" | "comment" | "payment" | "allocation"
   targetOrderNo: string
   column?: LinkType
   timestamp: string
@@ -191,6 +191,7 @@ export interface OrderListRow extends Order {
   latestActivityAt?: string | null
   assignee?: ProfileSummary | null
   reviewer?: ProfileSummary | null
+  outstanding?: number | null
 }
 
 export interface OrderListData {
@@ -373,7 +374,92 @@ export interface ActivityLogData {
     tagEvents: number
     commentEvents: number
     orderEvents: number
+    paymentEvents: number
+    allocationEvents: number
   }
   savedViews: SavedView[]
   comments?: CommentThread | null
+}
+
+export type PaymentMethod = "bank_transfer" | "cash" | "other"
+export type PaymentAllocationStatus = "unallocated" | "partially_allocated" | "fully_allocated" | "voided"
+
+export interface PaymentListRow {
+  id: string
+  paymentNo: string
+  receivedAt: string
+  amount: number
+  currency: string
+  method: PaymentMethod
+  payerName: string
+  allocated: number
+  unallocated: number
+  allocationStatus: PaymentAllocationStatus
+  voidedAt: string | null
+}
+
+export interface PaymentListData {
+  rows: PaymentListRow[]
+  totalCount: number
+  page: number
+  pageSize: number
+  summary: {
+    unallocatedTotal: number
+    unallocatedCount: number
+  }
+  canOperate: boolean
+  canApprove: boolean
+  closedThrough: string | null
+}
+
+export interface PaymentAllocationEntry {
+  id: string
+  paymentId: string
+  paymentNo: string
+  payerName: string
+  orderId: string
+  orderNo: string
+  orderTitle: string
+  amount: number
+  effectiveOn: string
+  reversesAllocationId: string | null
+  reason: string | null
+  createdAt: string
+  createdById: string | null
+  createdByName: string | null
+}
+
+export interface OpenOrderRow {
+  orderId: string
+  orderNo: string
+  title: string
+  orderTotal: number
+  paid: number
+  outstanding: number
+}
+
+export interface PaymentDetailData {
+  payment: PaymentListRow & {
+    externalRef: string | null
+    memo: string | null
+    createdAt: string
+    voidReason: string | null
+  }
+  allocations: PaymentAllocationEntry[]
+  openOrders: OpenOrderRow[]
+  canOperate: boolean
+  canApprove: boolean
+  isAdmin: boolean
+  currentUserId: string | null
+}
+
+export interface OrderPaymentData {
+  order: Order
+  summary: {
+    orderTotal: number
+    paid: number
+    outstanding: number
+  }
+  allocations: PaymentAllocationEntry[]
+  canOperate: boolean
 }

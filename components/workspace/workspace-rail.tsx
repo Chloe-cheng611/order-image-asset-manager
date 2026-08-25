@@ -1,12 +1,12 @@
 "use client"
 
 import Link from "next/link"
-import { ClipboardList, GalleryVerticalEnd, GitBranch, LayoutDashboard, ListChecks, PackageSearch } from "lucide-react"
+import { Banknote, ClipboardList, GalleryVerticalEnd, GitBranch, LayoutDashboard, ListChecks, PackageSearch } from "lucide-react"
 
 import { useLocale } from "@/components/providers/locale-provider"
 import { cn } from "@/lib/utils"
 
-export type WorkspaceNavKey = "orders" | "workbench" | "studio" | "review" | "relations" | "activity"
+export type WorkspaceNavKey = "orders" | "payments" | "workbench" | "studio" | "review" | "relations" | "activity"
 
 interface WorkspaceRailProps {
   active: WorkspaceNavKey
@@ -24,6 +24,7 @@ export function WorkspaceRail({ active, currentOrderNo }: WorkspaceRailProps) {
     icon: typeof LayoutDashboard
   }> = [
     { key: "orders", label: rail.orders, href: "/orders", icon: ListChecks },
+    { key: "payments", label: rail.payments, href: orderBase ? `${orderBase}/payments` : "/payments", icon: Banknote },
     { key: "workbench", label: rail.workbench, href: orderBase, icon: LayoutDashboard },
     { key: "studio", label: rail.studio, href: orderBase ? `${orderBase}/studio` : null, icon: GalleryVerticalEnd },
     { key: "review", label: rail.review, href: orderBase ? `${orderBase}/review` : null, icon: PackageSearch },

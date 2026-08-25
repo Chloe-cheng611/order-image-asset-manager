@@ -26,7 +26,7 @@ import { getCurrentUser } from "@/lib/auth"
 import { getOrderListDataResult } from "@/lib/actions"
 import { getMessages } from "@/lib/i18n/messages"
 import { getRequestLocale } from "@/lib/i18n/server"
-import { cn } from "@/lib/utils"
+import { cn, formatMoney } from "@/lib/utils"
 import type { OrderListRow } from "@/lib/types"
 
 interface OrdersPageProps {
@@ -438,6 +438,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
               {sortHead("total_assets", ordersList.columns.assets)}
               <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-4)]">{ordersList.columns.review}</TableHead>
               <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-4)]">{ordersList.columns.relations}</TableHead>
+              <TableHead className="text-right text-[11px] font-medium uppercase tracking-wider text-[var(--ink-4)]">{ordersList.columns.outstanding}</TableHead>
               {sortHead("updated_at", ordersList.columns.updated)}
               <TableHead className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-4)]">{ordersList.columns.assignee}</TableHead>
               <TableHead className="pr-4 text-right text-[11px] font-medium uppercase tracking-wider text-[var(--ink-4)]">{ordersList.columns.actions}</TableHead>
@@ -554,6 +555,20 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                   ) : null}
                 </TableCell>
 
+                {/* Outstanding (payment) */}
+                <TableCell className="text-right text-xs tabular-nums">
+                  {order.outstanding != null && order.outstanding > 0 ? (
+                    <Link
+                      className="ops-focus-ring rounded font-medium text-amber-600 underline-offset-2 hover:underline"
+                      href={`/orders/${order.orderNo}/payments`}
+                    >
+                      {formatMoney(order.outstanding)}
+                    </Link>
+                  ) : (
+                    <span className="text-[var(--ink-4)]">—</span>
+                  )}
+                </TableCell>
+
                 {/* Updated */}
                 <TableCell className="text-xs text-[var(--ink-4)] tabular-nums">{order.updatedDate}</TableCell>
 
@@ -609,7 +624,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
 
             {data.orders.length === 0 ? (
               <TableRow>
-                <TableCell className="px-4 py-12 text-center text-sm text-[var(--ink-4)]" colSpan={10}>
+                <TableCell className="px-4 py-12 text-center text-sm text-[var(--ink-4)]" colSpan={11}>
                   {ordersList.noResultsCell}
                 </TableCell>
               </TableRow>

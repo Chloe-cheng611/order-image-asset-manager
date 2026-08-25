@@ -36,7 +36,7 @@ export default async function ActivityLogPage({ params, searchParams }: Props) {
 
   const result = await getActivityLogDataResult(orderNo, {
     query,
-    entryType: entryType as "all" | "link" | "tag" | "candidate" | "asset" | "order" | "review",
+    entryType: entryType as "all" | "link" | "tag" | "candidate" | "asset" | "order" | "review" | "payment" | "allocation",
     eventName,
     actorName,
     dateFrom,

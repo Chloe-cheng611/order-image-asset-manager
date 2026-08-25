@@ -509,6 +509,8 @@ export function ActivityLogClient({ data, orderNo, initialQuery }: Props) {
     candidate: data.stats.candidateEvents,
     comment: data.stats.commentEvents,
     order: data.stats.orderEvents,
+    payment: data.stats.paymentEvents,
+    allocation: data.stats.allocationEvents,
   }
 
   const selectedEntry = useMemo(
