@@ -1,13 +1,12 @@
-<img width="1100" height="618" alt="order-demo" src="https://github.com/user-attachments/assets/636ce12c-7b08-43f7-ac46-4a4691386556" />
 <div align="center">
 
-# [📦 Order Asset Manager](https://github.com/user-attachments/assets/99b7d12d-1a9c-42bf-816a-630a13b6f895)
+<img width="1100" height="618" alt="order-demo" src="https://github.com/user-attachments/assets/636ce12c-7b08-43f7-ac46-4a4691386556" />
 
-**A production-style image asset review workspace for e-commerce order operations.**
+# 📦 Order Asset Manager
 
-This project is written as a technical portfolio system. It demonstrates how I design a domain workflow, model operational data, enforce permissions, and build a responsive full-stack dashboard around a realistic business process.
+**A production-style operations workspace for e-commerce order and image-asset review — with a real accounting module underneath.**
 
-The core loop is: identify orders that need image work, prepare assets, review them, resolve related orders, and leave an auditable activity trail.
+▶︎ **[Watch the walkthrough video](https://github.com/user-attachments/assets/99b7d12d-1a9c-42bf-816a-630a13b6f895)**
 
 <br/>
 
@@ -15,7 +14,8 @@ The core loop is: identify orders that need image work, prepare assets, review t
 [![React](https://img.shields.io/badge/React-19-149eca?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4-38bdf8?logo=tailwindcss)](https://tailwindcss.com/)
-[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%7C%20Auth%20%7C%20Storage%20%7C%20Realtime-3fcf8e?logo=supabase)](https://supabase.com/)
+[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%7C%20RLS%20%7C%20Auth%20%7C%20Storage%20%7C%20Realtime-3fcf8e?logo=supabase)](https://supabase.com/)
+[![PWA](https://img.shields.io/badge/PWA-offline%20ready-5a0fc8)](#frontend-engineering)
 [![i18n](https://img.shields.io/badge/i18n-EN%20%7C%20JP-6366f1)](#internationalisation)
 
 </div>
@@ -24,95 +24,132 @@ The core loop is: identify orders that need image work, prepare assets, review t
 
 ## Contents
 
-- [For Interviewers](#for-interviewers)
-- [Product Scope](#product-scope)
-- [Delivered Capabilities](#delivered-capabilities)
-- [Engineering Highlights](#engineering-highlights)
+- [What This Is](#what-this-is)
+- [Reading Guide for Reviewers](#reading-guide-for-reviewers)
+- [Highlight: The Payments Module](#highlight-the-payments-module)
+- [Screens](#screens)
 - [Architecture](#architecture)
 - [Data Model](#data-model)
+- [Security and Permissions](#security-and-permissions)
+- [Frontend Engineering](#frontend-engineering)
 - [Internationalisation](#internationalisation)
 - [Tech Stack](#tech-stack)
-- [Local Setup](#local-setup)
-- [Quality Gates](#quality-gates)
-- [Demo Script](#demo-script)
-- [Trade-offs and Next Steps](#trade-offs-and-next-steps)
-- [License](#license)
+- [Getting Started](#getting-started)
+- [Scripts and Quality Gates](#scripts-and-quality-gates)
+- [Demo Walkthrough](#demo-walkthrough)
+- [Documentation Map](#documentation-map)
+- [Trade-offs and Roadmap](#trade-offs-and-roadmap)
 
 ---
 
-## For Interviewers
+## What This Is
 
-This README is intentionally structured for technical review. The fastest way to evaluate the project is to inspect the workflow depth, the data model, and the permission boundaries.
+Order Asset Manager is a workspace for teams that prepare product imagery before launch, and then have to account for the money attached to those orders.
 
-**What this project demonstrates**
+It is written as a technical portfolio system — not a CRUD demo. The point is to show how I take a messy operational process, model it, enforce its rules in the database rather than in the UI, and build a workspace an operator could actually sit in all day.
 
-- Full-stack product thinking: a workflow across order list, workbench, asset studio, review queue, relation map, and activity log.
-- Server-first React architecture: Next.js App Router, React Server Components, Server Actions, and route handlers.
-- Operational data modeling: order state, asset state, review history, relation candidates, audit logs, saved views, notifications, and demo quotas.
-- Backend safety: Supabase Auth, private Storage, Postgres RLS, role-checked RPCs, signed image access, and audit-first mutations.
-- UI engineering: responsive dense dashboards, keyboard-aware navigation, bilingual EN/JP copy, optimistic interactions, and recoverable loading/error states.
-
-**Suggested code review path**
-
-| Area | Why it matters | Start here |
-| --- | --- | --- |
-| Routes and page composition | Shows how the workspace is split by workflow, not by components alone. | [`app/orders`](app/orders) |
-| Server Actions | Centralizes reads, mutations, validation envelopes, refresh behavior, and RPC calls. | [`lib/actions.ts`](lib/actions.ts) |
-| Permissions | Keeps reviewer, producer, manager, and admin actions explicit. | [`lib/permissions.ts`](lib/permissions.ts) |
-| Supabase schema | Shows the domain model, RLS, RPCs, views, and demo guard tables. | [`supabase/migrations`](supabase/migrations) |
-| Shared workspace shell | Demonstrates reusable layout, mobile navigation, demo banner, and topbar composition. | [`components/workspace`](components/workspace) |
-| i18n model | Uses typed TypeScript catalogs instead of untyped runtime string keys. | [`lib/i18n`](lib/i18n) |
-| Architecture notes | Explains the staged evolution from a single-order tool into a workflow system. | [`docs/新系统架构文件`](docs/新系统架构文件) |
-| Payment management design (JP) | Accounting-domain design doc: append-only allocations, reversal entries, monthly close, and segregation of duties. | [`docs/basic-design_payment-management.md`](docs/basic-design_payment-management.md) |
-
----
-
-## Product Scope
-
-Order Asset Manager is a workspace for teams that prepare product imagery before launch. It targets the messy middle of e-commerce operations: image readiness, order relationships, review status, and team traceability.
-
-The system is not a generic CRUD app. It models a specific operational workflow:
+**The operational loop**
 
 1. Find orders that are missing images or blocked in review.
 2. Upload and annotate image assets.
 3. Select a hero image and assign asset roles.
 4. Review assets with structured verdicts and reason templates.
-5. Resolve suggested order relationships.
-6. Preserve every meaningful action in an activity log.
+5. Resolve suggested relationships between orders.
+6. Register incoming payments and allocate them against those orders.
+7. Leave an auditable trail behind every one of those actions.
+
+**Scale at a glance**
+
+| | |
+| --- | --- |
+| Application code | ~26,800 lines of TypeScript / TSX |
+| Database | 34 migrations, ~6,700 lines of SQL |
+| Schema | 18 tables, 4 derived views, 44 RPCs |
+| Surfaces | 9 workspace routes, 2 API route handlers, EN + JP throughout |
 
 ---
 
-## Delivered Capabilities
+## Reading Guide for Reviewers
 
-| Screen | Purpose |
-| --- | --- |
-| Order List | KPI cards, search, status filters, asset-readiness filters, sorting, pagination, saved views, and CSV export. |
-| Workbench | Single-order summary with asset, review, relation, and activity snapshots. |
-| Asset Studio | Uploads, private image previews, metadata editing, role/tag updates, hero selection, batch actions, and workflow controls. |
-| Review Queue | Reviewer-focused cockpit with filters, previews, verdicts, rejection templates, draft persistence, and auto-advance. |
-| Relation Map | Pan/zoom SVG map for same-order links, references, reverse references, and candidate relationships. |
-| Activity Log | Filterable audit timeline with before/after details, comments, mentions, export flow, and realtime notification updates. |
-| Payments | Accounting-domain module: payment registration, many-to-many allocation against orders, reversal entries with mandatory reasons, monthly close, and derived balances. |
-| Auth and Demo | Supabase login, one-click demo entry, tenant modes, quota checks, and reset scripts for portfolio safety. |
+The fastest way to evaluate this project is to look at the workflow depth, the invariants, and the permission boundaries — in that order.
+
+| Area | Why it matters | Start here |
+| --- | --- | --- |
+| Money invariants | Append-only ledger, row locks, invariant checks, and a concurrency proof. The densest engineering in the repo. | [`supabase/migrations/20260825000400_payments_review_fixes.sql`](supabase/migrations/20260825000400_payments_review_fixes.sql) |
+| Payment design doc (JP) | How the accounting domain was designed before it was built: decisions, rejected alternatives, invariants. | [`docs/basic-design_payment-management.md`](docs/basic-design_payment-management.md) |
+| Server Actions | The application service layer: reads, mutations, typed result envelopes, RPC delegation. | [`lib/actions.ts`](lib/actions.ts) · [`lib/payment-actions.ts`](lib/payment-actions.ts) |
+| Permissions | Where `designer` / `reviewer` / `producer` / `manager` / `admin` actually diverge. | [`lib/permissions.ts`](lib/permissions.ts) |
+| Schema, RLS, RPCs | The domain model and everything enforced below the application. | [`supabase/migrations`](supabase/migrations) |
+| Route composition | How the workspace is split by workflow rather than by component. | [`app/orders`](app/orders) · [`app/payments`](app/payments) |
+| Shared shell | Reusable layout, mobile navigation, demo banner, topbar composition. | [`components/workspace`](components/workspace) |
+| Typed i18n | Compile-time-checked message catalogs instead of runtime string keys. | [`lib/i18n`](lib/i18n) |
 
 ---
 
-## Engineering Highlights
+## Highlight: The Payments Module
 
-| Concern | Implementation |
+Most portfolio projects stop at CRUD. This one models a domain where being *approximately* right is the same as being wrong.
+
+B2B payments never map one-to-one onto orders: one transfer covers several orders, one order is paid in instalments, money arrives before the order is confirmed, and amounts over- or under-shoot. That makes reconciliation a **many-to-many allocation problem**, and the interesting part is what happens when someone gets it wrong.
+
+**The design decisions that matter**
+
+| Decision | Why |
 | --- | --- |
-| Server-first data flow | Pages are mostly Server Components. Mutations live in Server Actions and return typed result envelopes. |
-| Transactional domain writes | Multi-step operations such as review submission, candidate resolution, and link mutation are handled through Postgres RPCs where atomicity matters. |
-| Permission model | `designer`, `reviewer`, `producer`, `manager`, and `admin` roles are checked both in application code and database policies. |
-| Private asset access | Uploaded files live in a private Supabase Storage bucket. UI rendering uses signed URLs rather than public object paths. |
-| Auditability | Mutations write structured audit rows with actor, entity, before/after, metadata, and event naming. |
-| Append-only money ledger | Payment allocations are immutable: corrections are negative reversal entries (accounting 赤黒処理), UPDATE/DELETE is revoked at the database layer, and all balances are derived views — never stored. |
-| Money invariants under concurrency | Allocation RPCs serialize on row locks; `pnpm test:payments` fires two concurrent full allocations and proves over-allocation is impossible. |
-| Segregation of duties | Producers create allocations, managers reverse them, self-reversal is blocked (admin excepted but flagged in the audit log) — J-SOX-style internal control in the schema, not just the UI. |
-| Realtime collaboration | Supabase Realtime drives notification badges and live activity updates where immediacy improves the workflow. |
-| Demo safety | Portfolio demo usage is guarded with tenant modes, per-action quotas, file-size limits, and reset scripts. |
-| Typed i18n | EN/JP messages are TypeScript objects, so missing keys fail at compile time. |
-| Responsive operations UI | The interface favors dense, scannable dashboards instead of landing-page styling. |
+| **Allocations are append-only** | A correction is not an edit — it is a new fact. `UPDATE` / `DELETE` are revoked at the database layer; a correction appends a negative reversal row (赤黒処理). Any historical balance can be reconstructed. |
+| **Balances are derived, never stored** | Unallocated balance and outstanding amount are views over the ledger. A stored `paid_amount` column is a second source of truth waiting to drift. |
+| **Invariants live in the database** | Over-allocation, over-payment, reversal beyond the standing amount, closed-period writes, and allocation dates preceding the receipt date are all rejected by RPCs under row locks — not by form validation. |
+| **Segregation of duties is structural** | Producers create allocations; managers reverse them. Self-reversal is blocked outright, except for `admin`, where it is allowed but flagged `self_reversal: true` in the audit log. J-SOX-style internal control expressed in the schema. |
+| **Monthly close is monotonic** | A close date only moves forward. Corrections to a closed period are made with a reversal dated after the close — mirroring how accounting actually handles a closed book. |
+| **Money is integer minor units** | `bigint` yen. No floats, so no rounding drift. |
+| **Business dates are JST** | The database and server run in UTC, so every "today" comparison goes through an explicit `Asia/Tokyo` calendar date. Between 00:00 and 09:00 JST, a naive UTC date silently books a payment into the previous month — the wrong side of a close boundary. |
+
+**Proven, not asserted**
+
+```bash
+pnpm test:payments
+```
+
+19 checks against a live database, including the ones that only fail under load:
+
+- Two clients firing full allocations against the same payment **concurrently** — exactly one wins, the loser is rejected by an invariant rather than by luck, and the ledger total still equals the payment amount.
+- Replaying the same bank-statement line (`external_ref`) returns the existing payment instead of double-counting it — and keeps doing so after the period is closed.
+- Reversal restores the balance; a second reversal is rejected; self-reversal is rejected for non-admins.
+- A payment can be voided only once its net allocation is zero — and voiding releases its `external_ref` so a corrected line can be re-imported.
+- Registrations, allocations, and reversals into a closed period are all rejected.
+
+```mermaid
+flowchart LR
+    A[Bank transfer received] --> B[Register payment]
+    B --> C{Allocation target known?}
+    C -->|Yes| D[Allocate across orders]
+    C -->|No| E[Hold as unallocated<br/>advance payment]
+    E --> D
+    D --> F{Mistake found?}
+    F -->|No| G[Monthly close]
+    F -->|Yes| H[Append reversal entry<br/>reason required]
+    H --> D
+    G --> I[Closed period is immutable<br/>corrections dated after close]
+```
+
+The full design — including the alternatives that were rejected and why — is in [`docs/basic-design_payment-management.md`](docs/basic-design_payment-management.md).
+
+---
+
+## Screens
+
+| Route | Purpose |
+| --- | --- |
+| `/orders` | KPI cards, search, status and asset-readiness filters, sorting, pagination, saved views, CSV export. |
+| `/orders/[orderNo]` | Single-order workbench: asset, review, relation, and activity snapshots in one view. |
+| `/orders/[orderNo]/studio` | Asset studio — uploads, private previews, metadata editing, roles and tags, hero selection, batch actions. |
+| `/orders/[orderNo]/review` | Reviewer cockpit — filters, previews, verdicts, rejection templates, draft persistence, auto-advance. |
+| `/orders/[orderNo]/relations` | Pan/zoom SVG map of same-order links, references, reverse references, and unresolved candidates. |
+| `/orders/[orderNo]/activity` | Audit timeline with before/after detail, comments, `@mentions`, and export. |
+| `/orders/[orderNo]/payments` | Order-side accounting view: order total, paid, outstanding, and full allocation history including reversals. |
+| `/payments` | Payment register — unallocated-balance KPI, filters, monthly close. |
+| `/payments/[paymentNo]` | Payment detail — allocate across multiple orders, reverse with a reason, void a mis-registered payment. |
+| `/auth` | Supabase login plus one-click demo entry, tenant modes, and quota guardrails. |
 
 ---
 
@@ -120,7 +157,7 @@ The system is not a generic CRUD app. It models a specific operational workflow:
 
 ```mermaid
 flowchart TB
-  Browser["Browser / Responsive Workspace"]
+  Browser["Browser / Responsive PWA"]
   AppRouter["Next.js App Router"]
   RSC["Server Components"]
   Actions["Server Actions"]
@@ -145,49 +182,84 @@ flowchart TB
   Realtime --> Browser
 ```
 
-**Application boundary**
+**Boundaries**
 
-- `app/orders` contains the route-level workflow.
-- `components/workspace` contains the shared shell and page-level clients.
-- `components/assets` contains asset-specific editing and upload flows.
-- `lib/actions.ts` is the server-side application service layer.
-- `supabase/migrations` contains schema, RLS, views, RPCs, demo guard logic, and seed support.
+- `app/` — route-level workflow composition; pages are Server Components by default.
+- `components/workspace/` — the shared shell and page-level client components.
+- `components/assets/` — asset editing and upload flows.
+- `lib/actions.ts`, `lib/payment-actions.ts` — the server-side application service layer.
+- `supabase/migrations/` — schema, RLS policies, views, RPCs, demo guards, and seed support.
 
-**Mutation pattern**
+**The mutation pattern**
 
-Client components call Server Actions. Server Actions validate context, check demo quotas when needed, call Supabase queries or RPCs, and return `{ success, data, error }`.
+Client components call Server Actions. An action validates its context, checks demo quotas where relevant, calls Supabase queries or RPCs, and returns a typed `{ success, data, error }` envelope. Nothing writes to the database directly from the client.
 
-For operations that must be atomic, the action delegates to Postgres RPCs. This keeps state transitions and audit writes close to the data.
+Where a mutation spans multiple rows or needs an invariant to hold under concurrency — review submission, candidate resolution, link mutation, every payment operation — the action delegates to a `SECURITY DEFINER` RPC. Role check, row locks, invariant checks, the write, and the audit entry then happen inside one transaction, with no path around it.
 
 ---
 
 ## Data Model
 
-Core tables:
+**Order and asset domain**
 
-- `orders`: lifecycle, review status, asset status, assignment, priority, brand, season, category, and due date.
-- `image_assets`: private storage path, role, tags, note, hero flag, review status, file metadata, and reviewer metadata.
-- `asset_reviews`: immutable review history and verdict context.
-- `order_links`: manually confirmed relationships between orders.
-- `candidates`: suggested relationships with confidence and resolution lifecycle.
-- `audit_logs`: structured activity timeline.
-- `comments` and `notifications`: collaboration layer with mentions and unread state.
-- `profiles`, `tenants`, and demo quota tables: auth profile, role, tenant mode, and portfolio demo guardrails.
+- `orders` — lifecycle, review status, asset status, assignment, priority, brand, season, category, due date, and order total.
+- `image_assets` — private storage path, role, tags, note, hero flag, review status, and file/reviewer metadata.
+- `asset_reviews` — immutable review history with verdict context.
+- `order_links` / `candidates` — confirmed relationships, and suggested ones with confidence and a resolution lifecycle.
+- `rejection_reasons` — reusable structured rejection templates.
 
-The schema is documented in [`docs/新系统架构文件/DATA_MODEL.md`](docs/新系统架构文件/DATA_MODEL.md).
+**Accounting domain**
+
+- `payments` — one received payment, in integer minor units, with an idempotency key and void state.
+- `payment_allocations` — the append-only ledger. Positive rows allocate, negative rows reverse and point at what they reverse.
+- `v_payment_balance` / `v_order_payment_summary` / `v_payment_open_totals` — every balance in the system, derived.
+
+**Platform**
+
+- `audit_logs` — the structured activity timeline behind every mutation.
+- `comments` / `notifications` — collaboration with mentions and unread state.
+- `profiles` / `tenants` / `tenant_members` — identity, role, and tenant mode.
+- `demo_quota_events` / `demo_reset_runs` — portfolio demo guardrails.
+- `saved_views` / `review_drafts` — per-user workspace state.
+
+Detailed schema notes live in [`docs/新系统架构文件/DATA_MODEL.md`](docs/新系统架构文件/DATA_MODEL.md).
+
+---
+
+## Security and Permissions
+
+Five roles — `designer`, `reviewer`, `producer`, `manager`, `admin` — enforced in application code *and* in the database, on the assumption that the application layer can be bypassed.
+
+- **Row Level Security** on every table, scoped by tenant. Core tables grant `SELECT` only; writes are revoked and routed through RPCs.
+- **`SECURITY DEFINER` RPCs** carry their own role checks (`is_role_in(...)`), take row locks in a fixed order, verify invariants, write, and record the audit entry — all in one transaction.
+- **No existence oracle**: tenant scoping lives inside the row lookup, so an ID from another tenant is indistinguishable from an ID that does not exist.
+- **Private storage**: uploads land in a private bucket and are served through 10-minute signed URLs. No public object paths.
+- **Audit-first mutations**: every write records actor, entity, before/after state, metadata, and a stable event name.
+- **Demo guardrails**: tenant modes (`read_only`, `closed`), per-action daily quotas, and file-size limits — consumed *inside* the RPC transaction, so a failed write cannot burn quota and a direct RPC call cannot dodge it.
+
+---
+
+## Frontend Engineering
+
+- **Server-first** — pages are React Server Components; mutations are Server Actions returning typed envelopes. Clients render optimistic state via `useTransition` and reconcile on `router.refresh()`.
+- **Dense operations UI** — built to be scanned, not admired: tabular data, tabular numerals, keyboard-aware navigation, and no landing-page styling inside the workspace.
+- **Mobile-first responsive** — the workspace rail collapses into a mobile navigation drawer, toolbars overflow gracefully, and tables scroll within their own containers rather than the page.
+- **PWA with offline fallback** — a web app manifest, a service worker, and a dedicated offline page ([`app/manifest.ts`](app/manifest.ts), [`public/sw.js`](public/sw.js)); the upload bundle is split so the heavy uploader is not in the critical path.
+- **Realtime where it earns it** — Supabase Realtime drives notification badges and live activity updates; everything else stays on request/refresh rather than paying for a socket.
+- **Recoverable failure states** — panels have their own error boundaries and retry affordances, so one failing section does not take the page with it.
 
 ---
 
 ## Internationalisation
 
-The app supports English and Japanese through a typed TypeScript message catalog, not an untyped runtime translation layer.
+English and Japanese, through a typed TypeScript message catalog rather than an untyped runtime translation layer.
 
-- Server rendering resolves the locale from a cookie, then falls back to `Accept-Language`.
-- Client switching writes the locale cookie and refreshes the current route.
-- Missing message keys fail during TypeScript checks because the message object shape is shared.
-- Function-valued messages handle dynamic labels such as counts and statuses without scattering string formatting across components.
+- Server rendering resolves the locale from a cookie, falling back to `Accept-Language`.
+- Switching locale writes the cookie and calls `router.refresh()` — no full reload, no flash of untranslated content.
+- Both catalogs share one object shape, so a missing key is a **TypeScript error**, not a `undefined` rendered in production.
+- Function-valued messages handle counts and dynamic labels, keeping string formatting out of components.
 
-Start in [`lib/i18n`](lib/i18n) and [`components/providers/locale-provider.tsx`](components/providers/locale-provider.tsx).
+Start at [`lib/i18n`](lib/i18n) and [`components/providers/locale-provider.tsx`](components/providers/locale-provider.tsx).
 
 ---
 
@@ -195,109 +267,138 @@ Start in [`lib/i18n`](lib/i18n) and [`components/providers/locale-provider.tsx`]
 
 | Layer | Choice |
 | --- | --- |
-| Framework | Next.js 16, App Router, Turbopack |
+| Framework | Next.js 16 (App Router, Turbopack) |
 | UI runtime | React 19, TypeScript strict mode |
 | Styling | Tailwind CSS v4, Radix UI primitives, shadcn-style local components |
-| Backend | Supabase Auth, Postgres, Row Level Security, Storage, Realtime |
-| Uploads | Uppy dashboard with server-side upload route |
-| Data mutations | Server Actions plus Postgres RPCs for transactional workflows |
+| Backend | Supabase — Postgres, Row Level Security, Auth, Storage, Realtime |
+| Uploads | Uppy dashboard with a server-side upload route |
+| Mutations | Server Actions, delegating to Postgres RPCs for transactional work |
 | i18n | Custom typed EN/JP message catalog |
 | Analytics | Vercel Analytics |
 
 ---
 
-## Local Setup
+## Getting Started
 
-**Prerequisites**
-
-- Node.js 20+
-- `pnpm`
-- Supabase project or local Supabase CLI
+**Prerequisites** — Node.js 20+, `pnpm`, and either a Supabase project or the Supabase CLI.
 
 ```bash
 pnpm install
-cp .env.example .env.local
+cp .env.example .env.local   # then fill in the values below
+```
+
+Then bring up the database — the 34 migrations apply either way:
+
+```bash
+# Option A — local stack (migrations run on start)
 pnpm supabase:start
-pnpm supabase:push
-pnpm demo:setup
+
+# Option B — hosted project
+pnpm supabase:link
+pnpm supabase:push --linked
+```
+
+Finally:
+
+```bash
+pnpm demo:setup   # create the demo user and tenant
 pnpm dev
 ```
 
-The app runs at [http://localhost:3000](http://localhost:3000).
+The app runs at [http://localhost:3000](http://localhost:3000) and redirects to `/orders` once you are signed in.
 
-Required environment variables are listed in [`.env.example`](.env.example):
+Environment variables, as listed in [`.env.example`](.env.example):
 
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_DB_PASSWORD=
+
+# Portfolio demo login
 DEMO_USER_EMAIL=
 DEMO_USER_PASSWORD=
 DEMO_TENANT_ID=
 ```
 
-### Useful Scripts
+---
+
+## Scripts and Quality Gates
 
 | Script | Purpose |
 | --- | --- |
-| `pnpm dev` | Start the Next.js dev server. |
-| `pnpm build` | Run a production build. |
-| `pnpm lint` | Run ESLint. |
-| `pnpm smoke:supabase` | Check Supabase connectivity and basic access assumptions. |
-| `pnpm demo:setup` | Create/configure the demo user and tenant. |
-| `pnpm demo:seed:professional` | Seed a richer portfolio demo dataset. |
+| `pnpm dev` | Start the dev server. |
+| `pnpm build` | Production build — the primary type-safety gate. |
+| `pnpm lint` | ESLint across the repo. |
+| `pnpm test:payments` | 19 payment invariant checks against a live database, including concurrent allocation, idempotent re-registration, reversal rules, void rules, and closed-period rejection. |
+| `pnpm smoke:supabase` | Verify Supabase connectivity and baseline access assumptions. |
+| `pnpm demo:setup` | Create and configure the demo user and tenant. |
+| `pnpm demo:seed:professional` | Seed the richer portfolio demo dataset. |
 | `pnpm demo:reset` | Reset demo tenant data. |
-| `pnpm test:payments` | Prove payment invariants: concurrent allocation cannot over-allocate (row locks), duplicate `external_ref` registration is idempotent. |
 
----
-
-## Quality Gates
-
-Current verification commands:
+Current verification pipeline:
 
 ```bash
-pnpm lint
-pnpm build
-pnpm smoke:supabase
-pnpm test:payments
+pnpm lint && pnpm build && pnpm smoke:supabase && pnpm test:payments
 ```
 
-The project currently relies on linting, production build checks, database migrations, and Supabase smoke checks. A dedicated unit/integration test suite would be the next investment before treating this as a production service.
+**Where this is honest about itself:** correctness currently rests on strict TypeScript, the production build, database-level invariants, and the payment invariant suite. There is no unit or end-to-end test suite yet — that is the next investment before calling this production software, and it is listed in the roadmap rather than papered over.
 
 ---
 
-## Demo Script
+## Demo Walkthrough
 
-Use this path for a quick technical walkthrough:
+A ten-minute path that exercises the parts worth looking at.
 
-1. Open `/auth` and click the demo entry if demo credentials are configured.
-2. Review `/orders` to see KPI cards, filters, sorting, pagination, and saved views.
-3. Open an order workbench and inspect its asset, review, relation, and activity summaries.
-4. Go to Asset Studio, upload an image, edit metadata, assign tags, and set a hero image.
-5. Go to Review Queue, submit a verdict, choose a reason template, and observe review history.
-6. Go to Relation Map, accept or reject a suggested relationship.
-7. Go to Activity Log, filter events, add a comment with an `@email` mention, and observe the notification badge.
-8. Open `/payments`: note the unallocated-balance KPI and the aged advance payment sitting unallocated. Open a payment, allocate part of it across orders, and watch the remaining balance update live — over-allocation is blocked before submit and again by database invariants.
-9. In a payment's allocation history, reverse an allocation with a reason: the original row stays, a negative reversal entry is appended, and the audit log records who did it (self-reversal is blocked for non-admins).
-10. Run the monthly close from the payments list, then try registering a payment dated inside the closed period — it is rejected with the close date.
-11. Toggle EN/JP from the topbar to verify typed i18n coverage across navigation, labels, toasts, and empty states.
+**Asset workflow**
+
+1. Sign in at `/auth` — use the one-click demo entry if demo credentials are configured.
+2. On `/orders`, work the KPI cards, filters, sorting, saved views, and CSV export.
+3. Open an order workbench and read its asset, review, relation, and activity snapshots.
+4. In Asset Studio, upload an image, edit metadata, assign tags, and set a hero image.
+5. In Review Queue, submit a verdict with a reason template and watch the review history grow.
+6. On Relation Map, accept or reject a suggested relationship.
+7. In Activity Log, filter events and leave a comment with an `@email` mention — the notification badge updates over Realtime.
+
+**Accounting workflow — where the invariants show up**
+
+8. On `/payments`, note the unallocated-balance KPI and the aged advance payment sitting unallocated.
+9. Open a payment and allocate part of it across several orders. The remaining balance updates as you type; over-allocation is blocked before submit, and blocked again by database invariants if you get past the form.
+10. Reverse an allocation with a reason. The original row stays, a negative entry is appended, and the audit log records who did it — try it as a non-admin on your own allocation and it is refused.
+11. Run the monthly close, then try registering a payment dated inside the closed period. It is rejected, with the close date in the message.
+12. Toggle EN/JP from the topbar — navigation, labels, toasts, and empty states all follow.
 
 ---
 
-## Trade-offs and Next Steps
+## Documentation Map
 
-Implemented with portfolio review in mind:
+The repo carries the documents the build was driven from, not just the code that came out of it.
 
-- The workflow and schema are deeper than a toy CRUD app.
-- Demo guardrails are included so the app can be safely shown publicly.
-- The architecture favors explicit domain actions over generic client-side database writes.
+| Document | Contents |
+| --- | --- |
+| [`docs/basic-design_payment-management.md`](docs/basic-design_payment-management.md) | Payment management basic design (JP) — background, design decisions with rejected alternatives, ER model, invariants, permissions, error cases, phasing. |
+| [`docs/system-architecture-ja.md`](docs/system-architecture-ja.md) | System architecture notes (JP). |
+| [`docs/prd-mvp-order-review-zh.md`](docs/prd-mvp-order-review-zh.md) | The original MVP product requirements. |
+| [`docs/新系统架构文件/`](docs/新系统架构文件) | Architecture, data model, API spec, UI spec, and implementation notes for the staged rebuild. |
+| [`docs/ERD　DB表`](docs/ERD　DB表) | Entity relationship diagrams and table definitions. |
 
-Known next steps:
+---
 
-- Add Playwright coverage for the main demo path.
-- Add unit tests around Server Action result envelopes and permission helpers.
-- Add asset version diffing for before/after review comparison.
-- Add PDF export for review summaries.
-- Expand saved-view sharing across teammates.
-- Add onboarding guidance for first-time demo users.
+## Trade-offs and Roadmap
+
+**Deliberate choices**
+
+- Depth over breadth: one workflow modelled properly, including its accounting consequences, instead of many shallow screens.
+- Invariants in the database rather than the UI, so they survive a bug in the application layer.
+- Explicit domain actions instead of generic client-side database writes.
+- Demo guardrails built in, so the project can be shown publicly without being vandalised.
+
+**Known next steps**
+
+- Playwright coverage for the primary demo path.
+- Unit tests around Server Action envelopes and permission helpers.
+- Per-tenant payment numbering (currently a global sequence).
+- CSV import for bank statements, reusing the existing idempotency key.
+- Unallocated-balance (advance payment) ageing report.
+- Asset version diffing for before/after review comparison.
+- Saved-view sharing across teammates, and onboarding guidance for first-time demo users.
